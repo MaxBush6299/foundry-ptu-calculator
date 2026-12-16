@@ -1,0 +1,4142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Microsoft Foundry — Reasoning Model PTU Sizing Calculator</title>
+  <script>
+    (() => {
+      const param = new URLSearchParams(window.location.search).get("theme");
+      const theme =
+        param === "dark" || param === "light"
+          ? param
+          : window.matchMedia("(prefers-color-scheme: dark)").matches
+          ? "dark"
+          : "light";
+      document.documentElement.setAttribute("data-theme", theme);
+    })();
+  </script>
+  <style>
+    :root {
+      color-scheme: light;
+      --cp-bg: #f7f4ef;
+      --cp-bg-elevated: #fcfbf8;
+      --cp-surface: #ffffff;
+      --cp-surface-soft: #f5f5f5;
+      --cp-border: #dedede;
+      --cp-border-strong: #919191;
+      --cp-text: #242424;
+      --cp-text-muted: #5c5c5c;
+      --cp-text-soft: #6f6f6f;
+      --cp-accent: #b11f4b;
+      --cp-accent-hover: #9a1a41;
+      --cp-accent-soft: rgba(177, 31, 75, 0.08);
+      --cp-accent-fg: #ffffff;
+      --cp-success: #16a34a;
+      --cp-danger: #dc2626;
+      --cp-warning: #f59e0b;
+      --cp-link: #0078d4;
+      --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.12);
+      --cp-overlay: rgba(255, 255, 255, 0.8);
+      --cp-panel: rgba(255, 255, 255, 0.86);
+      --cp-panel-strong: rgba(255, 255, 255, 0.96);
+      --cp-sheen: rgba(255, 255, 255, 0.55);
+      --cp-highlight: rgba(177, 31, 75, 0.12);
+    }
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --cp-bg: #3d3b3a;
+      --cp-bg-elevated: #343231;
+      --cp-surface: #292929;
+      --cp-surface-soft: #2e2e2e;
+      --cp-border: #474747;
+      --cp-border-strong: #5f5f5f;
+      --cp-text: #dedede;
+      --cp-text-muted: #919191;
+      --cp-text-soft: #b0b0b0;
+      --cp-accent: #fd8ea1;
+      --cp-accent-hover: #fb7b91;
+      --cp-accent-soft: rgba(253, 142, 161, 0.14);
+      --cp-accent-fg: #1a1a1a;
+      --cp-success: #4ade80;
+      --cp-danger: #f87171;
+      --cp-warning: #fbbf24;
+      --cp-link: #4da6ff;
+      --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.32);
+      --cp-overlay: rgba(41, 41, 41, 0.88);
+      --cp-panel: rgba(41, 41, 41, 0.72);
+      --cp-panel-strong: rgba(41, 41, 41, 0.96);
+      --cp-sheen: rgba(255, 255, 255, 0.04);
+      --cp-highlight: rgba(253, 142, 161, 0.12);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: var(--cp-bg);
+      color: var(--cp-text);
+      font-family: "Segoe UI", Aptos, Calibri, -apple-system, BlinkMacSystemFont, sans-serif;
+      line-height: 1.5;
+      font-size: 14px;
+      padding-bottom: 56px;
+    }
+
+    .mono {
+      font-family: Consolas, "Courier New", Courier, monospace;
+    }
+
+    a {
+      color: var(--cp-link);
+      text-decoration: none;
+    }
+    a:hover {
+      text-decoration: underline;
+    }
+
+    .shell {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 24px 28px;
+    }
+
+    /* Header */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--cp-border);
+      margin-bottom: 20px;
+    }
+    .eyebrow {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1.2px;
+      color: var(--cp-accent);
+      margin-bottom: 4px;
+    }
+    .page-title {
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.4px;
+      color: var(--cp-text);
+    }
+    .page-sub {
+      font-size: 13.5px;
+      color: var(--cp-text-muted);
+      max-width: 760px;
+      margin-top: 4px;
+    }
+    .top-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    /* Sizing Approximation Disclaimer Banner */
+    .disclaimer-banner {
+      background: var(--cp-bg-elevated);
+      border: 1px solid var(--cp-border);
+      border-left: 3px solid var(--cp-warning);
+      border-radius: 0.625rem;
+      padding: 10px 14px;
+      margin-bottom: 18px;
+      font-size: 0.82rem;
+      line-height: 1.5;
+      color: var(--cp-text-muted);
+    }
+    .disclaimer-banner strong {
+      color: var(--cp-text);
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 0.625rem;
+      border: 1px solid var(--cp-border);
+      background: var(--cp-surface);
+      color: var(--cp-text);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .btn:hover {
+      background: var(--cp-surface-soft);
+      border-color: var(--cp-border-strong);
+    }
+    .btn-primary {
+      background: var(--cp-accent);
+      border-color: var(--cp-accent);
+      color: var(--cp-accent-fg);
+    }
+    .btn-primary:hover {
+      background: var(--cp-accent-hover);
+      border-color: var(--cp-accent-hover);
+    }
+    .btn-sm {
+      padding: 5px 10px;
+      font-size: 12px;
+    }
+
+    /* Inline Azure Portal Lookup Guides */
+    .portal-guide {
+      background: var(--cp-bg-elevated);
+      border: 1px solid var(--cp-border);
+      border-radius: 0.625rem;
+      margin-bottom: 14px;
+    }
+    .portal-guide[open] {
+      border-color: var(--cp-border-strong);
+    }
+    .portal-guide > summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 9px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--cp-text);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      user-select: none;
+    }
+    .portal-guide > summary::-webkit-details-marker {
+      display: none;
+    }
+    .portal-guide > summary::after {
+      content: "Show steps \25BE";
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--cp-link);
+      white-space: nowrap;
+    }
+    .portal-guide[open] > summary::after {
+      content: "Hide steps \25B4";
+    }
+    .portal-guide > summary:hover {
+      background: var(--cp-surface-soft);
+      border-radius: 0.625rem;
+    }
+    .portal-guide[open] > summary:hover {
+      border-bottom-left-radius: 0;
+      border-bottom-right-radius: 0;
+    }
+    .portal-guide-body {
+      padding: 10px 12px 12px;
+      border-top: 1px solid var(--cp-border);
+      font-size: 11.5px;
+      color: var(--cp-text-muted);
+      line-height: 1.5;
+    }
+    .portal-path {
+      background: var(--cp-surface);
+      border: 1px solid var(--cp-border);
+      border-left: 3px solid var(--cp-accent);
+      border-radius: 0.5rem;
+      padding: 8px 10px;
+      margin-bottom: 8px;
+      color: var(--cp-text);
+      font-size: 11.5px;
+    }
+    .portal-guide-list {
+      padding-left: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .portal-guide-list li strong {
+      color: var(--cp-text);
+    }
+    .portal-guide-sublist {
+      padding-left: 16px;
+      margin-top: 4px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .portal-guide-links {
+      margin-top: 8px;
+      padding-top: 6px;
+      border-top: 1px dashed var(--cp-border);
+      font-size: 11.5px;
+      color: var(--cp-text-soft);
+    }
+
+    /* 3-Step Portal Setup Banner Cards */
+    .step-banner-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 900px) {
+      .step-banner-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .step-card {
+      background: var(--cp-bg-elevated);
+      border: 1px solid var(--cp-border);
+      border-top: 3px solid var(--cp-accent);
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .step-card-num {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: var(--cp-accent);
+      margin-bottom: 4px;
+    }
+    .step-card h4 {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--cp-text);
+      margin-bottom: 6px;
+    }
+    .step-card p {
+      font-size: 12px;
+      color: var(--cp-text-muted);
+      line-height: 1.45;
+    }
+
+    /* Main Grid */
+    .workspace-grid {
+      display: grid;
+      grid-template-columns: minmax(380px, 500px) minmax(0, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 1024px) {
+      .workspace-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Cards */
+    .card {
+      background: var(--cp-surface);
+      border: 1px solid var(--cp-border);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: var(--cp-shadow);
+    }
+    .card + .card {
+      margin-top: 16px;
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--cp-border);
+    }
+    .card-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--cp-text);
+    }
+    .card-subtitle {
+      font-size: 12px;
+      color: var(--cp-text-muted);
+      margin-top: 2px;
+    }
+
+    /* Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 9px;
+      border-radius: 0.625rem;
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid var(--cp-border);
+      background: var(--cp-surface-soft);
+      color: var(--cp-text-muted);
+      white-space: nowrap;
+    }
+    .badge-accent {
+      background: var(--cp-accent-soft);
+      border-color: var(--cp-accent);
+      color: var(--cp-accent);
+    }
+    .badge-warn {
+      border-color: var(--cp-warning);
+      color: var(--cp-warning);
+      background: var(--cp-surface-soft);
+    }
+    .badge-ok {
+      border-color: var(--cp-success);
+      color: var(--cp-success);
+      background: var(--cp-surface-soft);
+    }
+
+    /* Form Controls */
+    .field {
+      margin-bottom: 16px;
+    }
+    .field:last-child {
+      margin-bottom: 0;
+    }
+    .field-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .field-label {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--cp-text);
+    }
+    .field-hint {
+      font-size: 11.5px;
+      color: var(--cp-text-muted);
+    }
+    .field-note {
+      font-size: 11.5px;
+      color: var(--cp-text-soft);
+      margin-top: 5px;
+      line-height: 1.4;
+    }
+
+    select,
+    input[type="number"],
+    input[type="text"] {
+      width: 100%;
+      padding: 8px 11px;
+      border-radius: 0.625rem;
+      border: 1px solid var(--cp-border);
+      background: var(--cp-bg-elevated);
+      color: var(--cp-text);
+      font-family: inherit;
+      font-size: 13.5px;
+      outline: none;
+    }
+    input[type="number"] {
+      font-family: Consolas, "Courier New", Courier, monospace;
+    }
+    select:focus,
+    input[type="number"]:focus,
+    input[type="text"]:focus {
+      border-color: var(--cp-accent);
+    }
+
+    .input-slider-row {
+      display: grid;
+      grid-template-columns: 1fr 116px;
+      gap: 12px;
+      align-items: center;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--cp-accent);
+      cursor: pointer;
+    }
+
+    /* Segmented Tabs / Pills */
+    .segmented {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      background: var(--cp-surface-soft);
+      padding: 4px;
+      border-radius: 0.625rem;
+      border: 1px solid var(--cp-border);
+    }
+    .seg-btn {
+      padding: 7px 8px;
+      border: 1px solid transparent;
+      border-radius: 0.5rem;
+      background: transparent;
+      color: var(--cp-text-muted);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+    }
+    .seg-btn.active {
+      background: var(--cp-surface);
+      color: var(--cp-text);
+      border-color: var(--cp-border);
+    }
+    .seg-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .series-pills {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+    }
+    .series-pill {
+      padding: 4px 10px;
+      border-radius: 0.625rem;
+      border: 1px solid var(--cp-border);
+      background: var(--cp-surface-soft);
+      color: var(--cp-text-muted);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .series-pill.active {
+      background: var(--cp-accent-soft);
+      border-color: var(--cp-accent);
+      color: var(--cp-accent);
+    }
+
+    /* Reasoning Highlight Panel */
+    .reasoning-panel {
+      background: var(--cp-bg-elevated);
+      border: 1px solid var(--cp-accent);
+      border-radius: 12px;
+      padding: 14px;
+      margin-top: 8px;
+    }
+    .effort-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+      margin-bottom: 10px;
+    }
+    .effort-btn {
+      padding: 5px 10px;
+      border-radius: 0.625rem;
+      border: 1px solid var(--cp-border);
+      background: var(--cp-surface);
+      color: var(--cp-text);
+      font-family: Consolas, "Courier New", Courier, monospace;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .effort-btn:hover:not(:disabled) {
+      border-color: var(--cp-accent);
+    }
+    .effort-btn.active {
+      background: var(--cp-accent);
+      border-color: var(--cp-accent);
+      color: var(--cp-accent-fg);
+    }
+    .effort-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+      text-decoration: line-through;
+    }
+
+    .subbox {
+      background: var(--cp-surface-soft);
+      border: 1px solid var(--cp-border);
+      border-radius: 0.625rem;
+      padding: 12px;
+      margin-top: 12px;
+    }
+
+    .two-col-inputs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    /* Hero KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 820px) {
+      .kpi-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+    .kpi-card {
+      background: var(--cp-bg-elevated);
+      border: 1px solid var(--cp-border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .kpi-card.primary {
+      background: var(--cp-accent-soft);
+      border-color: var(--cp-accent);
+    }
+    .kpi-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: var(--cp-text-muted);
+    }
+    .kpi-value {
+      font-family: Consolas, "Courier New", Courier, monospace;
+      font-size: 28px;
+      font-weight: 700;
+      color: var(--cp-text);
+      margin-top: 4px;
+      line-height: 1.15;
+    }
+    .kpi-card.primary .kpi-value {
+      color: var(--cp-accent);
+    }
+    .kpi-meta {
+      font-size: 11.5px;
+      color: var(--cp-text-soft);
+      margin-top: 4px;
+    }
+
+    /* Deployment Type Quick Comparison Strip */
+    .sku-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 680px) {
+      .sku-strip {
+        grid-template-columns: 1fr;
+      }
+    }
+    .sku-box {
+      border: 1px solid var(--cp-border);
+      background: var(--cp-surface-soft);
+      border-radius: 0.625rem;
+      padding: 10px 12px;
+      cursor: pointer;
+    }
+    .sku-box.selected {
+      border-color: var(--cp-accent);
+      background: var(--cp-bg-elevated);
+    }
+    .sku-box.disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+    .inline-tag {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 1px 6px;
+      border-radius: 0.4rem;
+      font-size: 10px;
+      font-weight: 700;
+      border: 1px solid var(--cp-border);
+      background: var(--cp-surface-soft);
+      color: var(--cp-text-muted);
+      vertical-align: middle;
+    }
+    .inline-tag.new {
+      border-color: var(--cp-accent);
+      background: var(--cp-accent-soft);
+      color: var(--cp-accent);
+    }
+    .inline-tag.warn {
+      border-color: var(--cp-warning);
+      color: var(--cp-warning);
+    }
+    .sku-name {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--cp-text);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .sku-ptu {
+      font-family: Consolas, "Courier New", Courier, monospace;
+      font-size: 18px;
+      font-weight: 700;
+      margin-top: 2px;
+      color: var(--cp-text);
+    }
+    .sku-detail {
+      font-size: 11px;
+      color: var(--cp-text-muted);
+    }
+
+    /* Share Bar */
+    .share-section {
+      margin-bottom: 18px;
+    }
+    .share-bar {
+      display: flex;
+      height: 16px;
+      width: 100%;
+      border-radius: 0.625rem;
+      overflow: hidden;
+      border: 1px solid var(--cp-border);
+      background: var(--cp-surface-soft);
+      margin-top: 8px;
+    }
+    .share-seg-input {
+      background: var(--cp-border-strong);
+    }
+    .share-seg-cache {
+      background: var(--cp-link);
+    }
+    .share-seg-visible {
+      background: var(--cp-warning);
+    }
+    .share-seg-reasoning {
+      background: var(--cp-accent);
+    }
+    .share-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--cp-text-muted);
+    }
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .legend-swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      display: inline-block;
+    }
+
+    /* Formula Steps */
+    .formula-box {
+      background: var(--cp-bg-elevated);
+      border: 1px solid var(--cp-border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 16px;
+    }
+    .formula-line {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      padding: 6px 0;
+      border-bottom: 1px dashed var(--cp-border);
+      font-size: 12.5px;
+    }
+    .formula-line:last-child {
+      border-bottom: none;
+      font-weight: 700;
+    }
+    .formula-expr {
+      color: var(--cp-text-muted);
+    }
+    .formula-val {
+      font-family: Consolas, "Courier New", Courier, monospace;
+      color: var(--cp-text);
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    /* Advisories */
+    .advisories {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .advisory {
+      padding: 10px 12px;
+      border-radius: 0.625rem;
+      border: 1px solid var(--cp-border);
+      background: var(--cp-surface-soft);
+      font-size: 12.5px;
+      color: var(--cp-text);
+      border-left: 4px solid var(--cp-link);
+    }
+    .advisory.warn {
+      border-left-color: var(--cp-warning);
+    }
+    .advisory.danger {
+      border-left-color: var(--cp-danger);
+    }
+    .advisory strong {
+      font-weight: 700;
+    }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--cp-border);
+      border-radius: 12px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+      text-align: left;
+    }
+    th,
+    td {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--cp-border);
+    }
+    th {
+      background: var(--cp-bg-elevated);
+      color: var(--cp-text-muted);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      white-space: nowrap;
+    }
+    tr:last-child td {
+      border-bottom: none;
+    }
+    tbody tr.clickable-row {
+      cursor: pointer;
+    }
+    tbody tr.clickable-row:hover {
+      background: var(--cp-surface-soft);
+    }
+    tbody tr.selected-row {
+      background: var(--cp-accent-soft);
+    }
+    .num {
+      text-align: right;
+      font-family: Consolas, "Courier New", Courier, monospace;
+      white-space: nowrap;
+    }
+
+    /* Bottom Tabs */
+    .bottom-section {
+      margin-top: 24px;
+    }
+    .tab-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .tab-btn {
+      padding: 9px 16px;
+      border-radius: 0.625rem;
+      border: 1px solid var(--cp-border);
+      background: var(--cp-surface);
+      color: var(--cp-text-muted);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--cp-accent);
+      border-color: var(--cp-accent);
+      color: var(--cp-accent-fg);
+    }
+    .tab-pane {
+      display: none;
+    }
+    .tab-pane.active {
+      display: block;
+    }
+
+    .ref-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 16px;
+    }
+    .ref-block {
+      background: var(--cp-bg-elevated);
+      border: 1px solid var(--cp-border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .ref-block h4 {
+      font-size: 14px;
+      margin-bottom: 8px;
+      color: var(--cp-text);
+    }
+    .ref-block p,
+    .ref-block li {
+      font-size: 12.5px;
+      color: var(--cp-text-muted);
+      margin-bottom: 6px;
+    }
+    .ref-block ul {
+      padding-left: 18px;
+    }
+
+    .footer-note {
+      margin-top: 24px;
+      padding-top: 16px;
+      border-top: 1px solid var(--cp-border);
+      font-size: 12px;
+      color: var(--cp-text-muted);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 24px;
+      padding: 10px 16px;
+      border-radius: 0.625rem;
+      background: var(--cp-surface);
+      border: 1px solid var(--cp-accent);
+      color: var(--cp-text);
+      box-shadow: var(--cp-shadow);
+      font-size: 12.5px;
+      font-weight: 600;
+      display: none;
+      z-index: 50;
+    }
+    .toast.show {
+      display: block;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    @media print {
+      .top-actions,
+      .tab-bar {
+        display: none !important;
+      }
+      .disclaimer-banner {
+        display: block !important;
+        break-inside: avoid;
+      }
+      .footer-note {
+        break-inside: avoid;
+      }
+      .tab-pane {
+        display: block !important;
+        margin-top: 16px;
+        break-inside: auto;
+      }
+      .card {
+        box-shadow: none;
+        break-inside: avoid;
+      }
+      .tab-pane.card {
+        break-inside: auto;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div>
+        <div class="eyebrow">Microsoft Foundry · Provisioned Throughput Sizing</div>
+        <h1 class="page-title">Reasoning Model PTU Calculator</h1>
+        <p class="page-sub">
+          Grounded in official Microsoft Learn PTU sizing formulas across 42 Azure OpenAI &amp; Foundry Partner reasoning models—accounting for hidden
+          <span class="mono">reasoning_tokens</span>, prompt cache behavior, short/long-context normalized token weights (GPT-6+), Fireworks/Direct partner SKUs, and deployment increments.
+        </p>
+      </div>
+      <div class="top-actions">
+        <button type="button" class="btn" id="btnAddPortfolio" title="Pin current scenario into multi-workload portfolio">
+          + Add to Workload Portfolio
+        </button>
+        <button type="button" class="btn" id="btnCopySummary">
+          Copy Markdown Summary
+        </button>
+        <button type="button" class="btn" id="btnPrint">
+          Print / Save PDF
+        </button>
+        <button type="button" class="btn" id="btnThemeToggle" aria-label="Toggle color theme">
+          Toggle Theme
+        </button>
+      </div>
+    </header>
+
+    <!-- Sizing Approximation & Non-Guarantee Disclaimer -->
+    <aside class="disclaimer-banner" role="note" aria-label="Sizing approximation disclaimer">
+      <strong>Disclaimer — Directional Sizing Estimate Only (Not a Guarantee):</strong> This calculator provides approximate Provisioned Throughput Unit (PTU) estimates for planning purposes only and is <strong>not</strong> a guarantee of realized throughput, latency, regional capacity availability, or Azure pricing/cost. Actual PTU utilization varies with prompt length variance, hidden <span class="mono">reasoning_tokens</span> bursts, cache hit behavior, and concurrency. Always benchmark representative traffic on a live deployment and verify regional capacity in the Microsoft Foundry portal before purchasing PTU Reservations (<a href="https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/provisioned-throughput-sizing" target="_blank" rel="noopener noreferrer">Microsoft Learn PTU sizing guidance</a>).
+    </aside>
+
+    <!-- Main 2-Column Workspace -->
+    <main class="workspace-grid">
+      <!-- LEFT COLUMN: Inputs -->
+      <section aria-label="Workload configuration">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">1. Model &amp; Deployment SKU</div>
+              <div class="card-subtitle">Select a Foundry reasoning model and provisioned deployment scope</div>
+            </div>
+            <span class="badge badge-accent" id="regimeBadge">Normalized Tokens</span>
+          </div>
+
+          <div class="field">
+            <div class="field-top">
+              <label class="field-label" for="scenarioNameInput">Workload / Agent Label</label>
+              <span class="field-hint">Used in exports &amp; portfolio</span>
+            </div>
+            <input type="text" id="scenarioNameInput" value="Enterprise Agentic Triage" maxlength="80" />
+          </div>
+
+          <div class="field">
+            <div class="field-top">
+              <label class="field-label" for="modelSelect">Reasoning Model</label>
+              <span class="field-hint mono" id="modelVersionHint">2026-11-17</span>
+            </div>
+            <div class="series-pills" role="group" aria-label="Filter model family">
+              <button type="button" class="series-pill active" data-series="all">All Reasoning (42)</button>
+              <button type="button" class="series-pill" data-series="gpt6">GPT-6 Series (8)</button>
+              <button type="button" class="series-pill" data-series="gpt5">GPT-5 Series (13)</button>
+              <button type="button" class="series-pill" data-series="partner">Partner PTU · DeepSeek / Kimi / GLM / Qwen (17)</button>
+              <button type="button" class="series-pill" data-series="oseries">O-Series · Deprecated (4)</button>
+            </div>
+            <select id="modelSelect"></select>
+            <div class="field-note" id="modelMetaNote"></div>
+            <div id="customTpmBox" class="subbox hidden">
+              <div class="field-top">
+                <label class="field-label" for="customTpmPerPtuInput">Custom / Portal TPM per PTU Override</label>
+                <span class="badge badge-warn">Pending Learn Table</span>
+              </div>
+              <input type="number" id="customTpmPerPtuInput" min="0" step="50" value="0" placeholder="Optional: e.g. 750 or 3000" />
+              <div class="field-note">
+                As of Dec 2026, Microsoft Learn has not yet published a static PTU sizing row for this model (currently Standard-only, or portal-sized for <span class="mono">DeepSeek-V3.2</span>). Enter a live Foundry portal <span class="mono">TPM per PTU</span> value above to simulate PTU counts, or leave at <span class="mono">0</span> to compute Normalized TPM only (<a href="https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/provisioned-throughput-sizing" target="_blank" rel="noopener noreferrer">PTU sizing guide</a>).
+              </div>
+            </div>
+          </div>
+
+          <div class="field">
+            <div class="field-top">
+              <span class="field-label">Provisioned Deployment Type</span>
+              <span class="field-hint mono" id="cliSkuHint">GlobalProvisionedManaged</span>
+            </div>
+            <div class="segmented" role="radiogroup" aria-label="Deployment Type">
+              <button type="button" class="seg-btn active" data-sku="global">Global</button>
+              <button type="button" class="seg-btn" data-sku="datazone">Data Zone</button>
+              <button type="button" class="seg-btn" data-sku="regional">Regional</button>
+            </div>
+            <div class="field-note">
+              <strong>Portal path:</strong> <span class="mono">Microsoft Foundry portal → Management center → Quota</span> (or <span class="mono">Deployments → + Deploy model → Deploy base model → Provisioned</span> to verify live regional capacity before purchasing Reservations).
+              <a href="https://learn.microsoft.com/en-us/azure/foundry/openai/concepts/provisioned-throughput" target="_blank" rel="noopener noreferrer">Provisioned throughput concepts</a> ·
+              <a href="https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/provisioned-throughput-sizing" target="_blank" rel="noopener noreferrer">PTU sizing guide</a>
+            </div>
+            <div class="subbox">
+              <div class="field-note" style="margin-top: 0;">
+                <strong>Standard-Only Frontier Reasoning Models (No PTU SKU as of Dec 2026):</strong> Anthropic Claude (<span class="mono">claude-opus-5-5</span>, <span class="mono">claude-sonnet-5-5</span>, <span class="mono">claude-fable-5-2</span>, <span class="mono">claude-mythos-5-2</span>), xAI (<span class="mono">grok-4.7</span>), Microsoft MAI (<span class="mono">MAI-Thinking-1</span>), and <span class="mono">gpt-chat-latest</span> / <span class="mono">gpt-5.4-pro</span> deploy via Global / Data Zone Standard only (<a href="https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/claude-models" target="_blank" rel="noopener noreferrer">Claude models</a> · <a href="https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure" target="_blank" rel="noopener noreferrer">Models sold directly by Azure</a>).
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Traffic & Prompt Inputs -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">2. Traffic &amp; Prompt Caching</div>
+              <div class="card-subtitle" id="cacheSectionSub">Peak minute volume and input token profile</div>
+            </div>
+            <button type="button" class="btn btn-sm hidden" id="btnToggleDirectGpt6">
+              Direct TPM Mode: Off
+            </button>
+          </div>
+
+          <details class="portal-guide">
+            <summary>Where to find these values in the Azure Portal &amp; Microsoft Learn</summary>
+            <div class="portal-guide-body">
+              <div class="portal-path">
+                <strong>Portal path:</strong> <span class="mono">Azure portal → Your Azure OpenAI / Microsoft Foundry resource → Monitoring → Metrics</span> → set <strong>Time granularity = <span class="mono">1 minute</span></strong> (size for your <strong>peak minute</strong>, not hourly averages) and <strong>Add filter / Apply splitting = <span class="mono">ModelDeploymentName</span></strong>.
+              </div>
+              <ul class="portal-guide-list">
+                <li>
+                  <strong>Peak RPM:</strong> Metric <strong>Azure OpenAI Requests</strong> (<span class="mono">AzureOpenAIRequests</span>, Aggregation: <strong>Sum</strong>, <span class="mono">1 minute</span> grain — take highest 1-minute spike).
+                  (<a href="https://learn.microsoft.com/en-us/azure/foundry/openai/monitor-openai-reference#category-azure-openai---http-requests" target="_blank" rel="noopener noreferrer">Metrics reference</a>)
+                </li>
+                <li>
+                  <strong>Avg Prompt Size (Input Tokens / Call):</strong> Metric <strong>Processed Prompt Tokens</strong> (<span class="mono">ProcessedPromptTokens</span>, <strong>Sum</strong>, <span class="mono">1m</span>) ÷ <strong>Azure OpenAI Requests</strong> (<span class="mono">AzureOpenAIRequests</span>, <strong>Sum</strong>, <span class="mono">1m</span>) at peak minute.
+                  (<a href="https://learn.microsoft.com/en-us/azure/foundry/openai/monitor-openai-reference#category-azure-openai---usage" target="_blank" rel="noopener noreferrer">Usage metrics</a>)
+                </li>
+                <li>
+                  <strong>Prompt Cache Hit Rate (%) / Cached Input (%):</strong> Metric <strong>Prompt Token Cache Match Rate</strong> (<span class="mono">AzureOpenAIContextTokensCacheMatchRate</span>, <strong>Average</strong>, <span class="mono">%</span>), or <strong>Cached Prompt Tokens</strong> (<span class="mono">AzureOpenAIContextTokensCached</span>, <strong>Sum</strong>) ÷ <strong>Processed Prompt Tokens</strong> × 100. API field: <span class="mono">usage.input_tokens_details.cached_tokens</span> / <span class="mono">usage.prompt_tokens_details.cached_tokens</span>. <em>(Default <span class="mono">0%</span> for conservative greenfield sizing.)</em>
+                  (<a href="https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/prompt-caching" target="_blank" rel="noopener noreferrer">Prompt caching</a>)
+                </li>
+                <li>
+                  <strong>Long-Context Request Share (%) (GPT-6+):</strong> Metric <strong>Long Context Prompt Tokens</strong> (<span class="mono">AzureOpenAILongContextContextTokens</span>, <strong>Sum</strong>, <span class="mono">1m</span>) ÷ <strong>Processed Prompt Tokens</strong> × 100. Triggered strictly by individual requests with <strong><span class="mono">&gt; 272,000</span> input tokens</strong> (default <span class="mono">0%</span> for normal prompts).
+                  (<a href="https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure#short-context-and-long-context" target="_blank" rel="noopener noreferrer">Short vs. long context</a>)
+                </li>
+                <li>
+                  <strong>30m Cache Write (%) &amp; 12h Cache Write (%) (GPT-6+):</strong>
+                  <ul class="portal-guide-sublist">
+                    <li><strong>30m Write %:</strong> Metric <strong>Cached Write Prompt Tokens (30 minute TTL)</strong> (<span class="mono">AzureOpenAIContextTokensCachedWrite</span>, <strong>Sum</strong>) ÷ <strong>Processed Prompt Tokens</strong> × 100.</li>
+                    <li><strong>12h Write %:</strong> Metric <strong>Cached Write Prompt Tokens (12 hour TTL)</strong> (<span class="mono">AzureOpenAIContextTokensCachedWrite12h</span>, <strong>Sum</strong>) ÷ <strong>Processed Prompt Tokens</strong> × 100. <em>(Only occurs if requests explicitly set <span class="mono">prompt_cache_options.ttl = "12h"</span> on Responses/Decisions API; otherwise enter <span class="mono">0%</span>.)</em> (<a href="https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/prompt-caching#configure-prompt-cache-breakpoints" target="_blank" rel="noopener noreferrer">Cache breakpoints &amp; TTL</a>)</li>
+                  </ul>
+                </li>
+              </ul>
+            </div>
+          </details>
+
+          <div id="standardTrafficInputs">
+            <div class="field">
+              <div class="field-top">
+                <label class="field-label" for="rpmInput">Peak Requests per Minute (RPM)</label>
+                <span class="field-hint">Expected peak minute</span>
+              </div>
+              <div class="input-slider-row">
+                <input type="range" id="rpmSlider" min="1" max="5000" step="1" value="120" />
+                <input type="number" id="rpmInput" min="0" max="1000000" step="1" value="120" />
+              </div>
+            </div>
+
+            <div class="field">
+              <div class="field-top">
+                <label class="field-label" for="promptInput">Average Prompt Size (Input Tokens / Call)</label>
+                <span class="field-hint" id="maxInputHint">Max 922,000</span>
+              </div>
+              <div class="input-slider-row">
+                <input type="range" id="promptSlider" min="50" max="128000" step="50" value="4500" />
+                <input type="number" id="promptInput" min="0" max="1050000" step="50" value="4500" />
+              </div>
+            </div>
+
+            <!-- Ratio Model Cache Input -->
+            <div id="ratioCacheBox" class="subbox hidden">
+              <div class="field">
+                <div class="field-top">
+                  <label class="field-label" for="ratioCacheInput">Prompt Cache Hit Rate (%)</label>
+                  <span class="field-hint">100% deducted on pre-GPT-6</span>
+                </div>
+                <div class="input-slider-row">
+                  <input type="range" id="ratioCacheSlider" min="0" max="100" step="1" value="50" />
+                  <input type="number" id="ratioCacheInput" min="0" max="100" step="1" value="50" />
+                </div>
+                <div class="field-note">
+                  Per Microsoft Learn, cached input tokens are deducted 100% from PTU utilization for models using output-to-input ratio sizing (<a href="https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/prompt-caching" target="_blank" rel="noopener noreferrer">Prompt caching guide</a>).
+                </div>
+              </div>
+            </div>
+
+            <!-- GPT-6 Normalized Cache & Context Split -->
+            <div id="gpt6CacheBox" class="subbox">
+              <div class="field">
+                <div class="field-top">
+                  <label class="field-label" for="longContextShareInput">Long-Context Request Share (%)</label>
+                  <span class="field-hint">0% = all short-context</span>
+                </div>
+                <div class="input-slider-row">
+                  <input type="range" id="longContextShareSlider" min="0" max="100" step="5" value="0" />
+                  <input type="number" id="longContextShareInput" min="0" max="100" step="1" value="0" />
+                </div>
+              </div>
+
+              <div class="two-col-inputs">
+                <div class="field">
+                  <div class="field-top">
+                    <label class="field-label" for="gpt6CacheReadInput">Cached Input (%)</label>
+                    <span class="field-hint mono" id="wCacheReadHint">0.05x</span>
+                  </div>
+                  <input type="number" id="gpt6CacheReadInput" min="0" max="100" step="1" value="50" />
+                </div>
+                <div class="field">
+                  <div class="field-top">
+                    <label class="field-label" for="gpt6Write30mInput">30m Cache Write (%)</label>
+                    <span class="field-hint mono" id="wWrite30mHint">1.25x</span>
+                  </div>
+                  <input type="number" id="gpt6Write30mInput" min="0" max="100" step="1" value="10" />
+                </div>
+              </div>
+
+              <div class="two-col-inputs" style="margin-top: 10px;">
+                <div class="field">
+                  <div class="field-top">
+                    <label class="field-label" for="gpt6Write12hInput">12h Cache Write (%)</label>
+                    <span class="field-hint mono" id="wWrite12hHint">2.5x</span>
+                  </div>
+                  <input type="number" id="gpt6Write12hInput" min="0" max="100" step="1" value="0" />
+                </div>
+                <div class="field">
+                  <div class="field-top">
+                    <span class="field-label">Uncached Input (%)</span>
+                    <span class="field-hint mono" id="wUncachedHint">1.0x</span>
+                  </div>
+                  <input type="text" id="gpt6UncachedDisplay" class="mono" value="40%" readonly />
+                </div>
+              </div>
+              <div class="field-note" id="gpt6AllocationNote">
+                Each prompt token is assigned to exactly one category so cached and cache-write tokens are never double-counted as ordinary input.
+              </div>
+            </div>
+          </div>
+
+          <!-- Optional Direct TPM Category Mode for GPT-6 -->
+          <div id="directGpt6Inputs" class="hidden">
+            <div class="field-note" style="margin-bottom: 12px;">
+              Enter per-minute token volumes (TPM) directly for each mutually exclusive normalized-token category. Pull <span class="mono">1 minute</span> <strong>Sum</strong> values from <span class="mono">Monitoring → Metrics</span> (<span class="mono">Processed Prompt Tokens</span>, <span class="mono">Cached Prompt Tokens</span>, <span class="mono">Cached Write Prompt Tokens (30 minute TTL / 12 hour TTL)</span>, <span class="mono">Generated Completion Tokens</span>, and their <span class="mono">Long Context ...</span> counterparts — see <a href="https://learn.microsoft.com/en-us/azure/foundry/openai/monitor-openai-reference#category-azure-openai---usage" target="_blank" rel="noopener noreferrer">Azure OpenAI Usage Metrics</a>):
+            </div>
+            <div class="two-col-inputs">
+              <div class="field">
+                <label class="field-label" for="dirShortIn">Short Input TPM (1.0x)</label>
+                <input type="number" id="dirShortIn" min="0" step="1000" value="216000" />
+              </div>
+              <div class="field">
+                <label class="field-label" for="dirShortCache">Short Cached TPM</label>
+                <input type="number" id="dirShortCache" min="0" step="1000" value="270000" />
+              </div>
+              <div class="field">
+                <label class="field-label" for="dirShortW30">Short 30m Write TPM (1.25x)</label>
+                <input type="number" id="dirShortW30" min="0" step="1000" value="54000" />
+              </div>
+              <div class="field">
+                <label class="field-label" for="dirShortW12">Short 12h Write TPM (2.5x)</label>
+                <input type="number" id="dirShortW12" min="0" step="1000" value="0" />
+              </div>
+              <div class="field">
+                <label class="field-label" for="dirShortOut">Short Output+Reasoning TPM (5.0x)</label>
+                <input type="number" id="dirShortOut" min="0" step="1000" value="186000" />
+              </div>
+              <div class="field">
+                <label class="field-label" for="dirLongIn">Long Input TPM (2.0x)</label>
+                <input type="number" id="dirLongIn" min="0" step="1000" value="0" />
+              </div>
+              <div class="field">
+                <label class="field-label" for="dirLongCache">Long Cached TPM</label>
+                <input type="number" id="dirLongCache" min="0" step="1000" value="0" />
+              </div>
+              <div class="field">
+                <label class="field-label" for="dirLongW30">Long 30m Write TPM (2.5x)</label>
+                <input type="number" id="dirLongW30" min="0" step="1000" value="0" />
+              </div>
+              <div class="field">
+                <label class="field-label" for="dirLongW12">Long 12h Write TPM (5.0x)</label>
+                <input type="number" id="dirLongW12" min="0" step="1000" value="0" />
+              </div>
+              <div class="field">
+                <label class="field-label" for="dirLongOut">Long Output+Reasoning TPM (7.5x)</label>
+                <input type="number" id="dirLongOut" min="0" step="1000" value="0" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Reasoning & Output Tokens -->
+        <div class="card" id="reasoningCard">
+          <div class="card-header">
+            <div>
+              <div class="card-title">3. Visible Output &amp; Reasoning Tokens</div>
+              <div class="card-subtitle">Hidden reasoning tokens consume PTU capacity at the full output weight</div>
+            </div>
+            <span class="badge badge-accent mono" id="outputWeightBadge">5.0x Weight</span>
+          </div>
+
+          <details class="portal-guide">
+            <summary>Where to find Output &amp; Reasoning Tokens in Azure Portal &amp; API</summary>
+            <div class="portal-guide-body">
+              <ul class="portal-guide-list">
+                <li>
+                  <strong>Combined Output (Visible + Reasoning):</strong> <span class="mono">Azure portal → Monitoring → Metrics</span> → <strong>Generated Completion Tokens</strong> (<span class="mono">GeneratedTokens</span>, <strong>Sum</strong>, <span class="mono">1m</span> grain) ÷ <strong>Azure OpenAI Requests</strong> gives <strong>Total Output Tokens / Call</strong> (includes both visible and hidden reasoning tokens).
+                </li>
+                <li>
+                  <strong>Splitting Hidden <span class="mono">reasoning_tokens</span> vs. Visible Output:</strong> Platform metrics combine visible + reasoning tokens inside <span class="mono">Generated Completion Tokens</span>. To separate them, inspect API responses (<span class="mono">usage.output_tokens_details.reasoning_tokens</span> in Responses API or <span class="mono">usage.completion_tokens_details.reasoning_tokens</span> in Chat Completions) from a Standard benchmark, or enable <strong><span class="mono">Azure portal → Monitoring → Diagnostic settings</span></strong> (<span class="mono">RequestResponse</span> logs to Log Analytics <span class="mono">AzureDiagnostics</span>).
+                </li>
+                <li>
+                  <strong>Multi-Turn <span class="mono">reasoning.context</span>:</strong> Check request payload (<span class="mono">reasoning.context = "all_turns"</span> vs <span class="mono">"current_turn"</span>).
+                </li>
+              </ul>
+              <div class="portal-guide-links">
+                <strong>Docs:</strong>
+                <a href="https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning" target="_blank" rel="noopener noreferrer">Reasoning models guide</a> ·
+                <a href="https://learn.microsoft.com/en-us/azure/foundry-classic/openai/how-to/monitor-openai" target="_blank" rel="noopener noreferrer">Monitor Azure OpenAI</a> ·
+                <a href="https://learn.microsoft.com/en-us/azure/azure-monitor/essentials/create-diagnostic-settings" target="_blank" rel="noopener noreferrer">Diagnostic settings</a>
+              </div>
+            </div>
+          </details>
+
+          <div class="field">
+            <div class="field-top">
+              <label class="field-label" for="visibleOutInput">Visible Response Size (Output Tokens / Call)</label>
+              <span class="field-hint" id="maxOutputHint">Max 128,000 total out</span>
+            </div>
+            <div class="input-slider-row">
+              <input type="range" id="visibleOutSlider" min="0" max="16000" step="20" value="350" />
+              <input type="number" id="visibleOutInput" min="0" max="128000" step="10" value="350" />
+            </div>
+          </div>
+
+          <div class="reasoning-panel">
+            <div class="field-top">
+              <label class="field-label" for="reasoningTokensInput">Hidden Reasoning Tokens / Call (<span class="mono">reasoning_tokens</span>)</label>
+              <span class="badge">Heuristic / Telemetry</span>
+            </div>
+
+            <div class="effort-grid" id="effortButtons" role="group" aria-label="Reasoning effort presets">
+              <button type="button" class="effort-btn" data-effort="none" data-tokens="0">none (0)</button>
+              <button type="button" class="effort-btn" data-effort="minimal" data-tokens="150">minimal (~150)</button>
+              <button type="button" class="effort-btn" data-effort="low" data-tokens="400">low (~400)</button>
+              <button type="button" class="effort-btn active" data-effort="medium" data-tokens="1200">medium (~1.2k)</button>
+              <button type="button" class="effort-btn" data-effort="high" data-tokens="4000">high (~4k)</button>
+              <button type="button" class="effort-btn" data-effort="xhigh" data-tokens="10000">xhigh (~10k)</button>
+              <button type="button" class="effort-btn" data-effort="max" data-tokens="20000">max (~20k)</button>
+            </div>
+
+            <div class="input-slider-row">
+              <input type="range" id="reasoningSlider" min="0" max="32000" step="50" value="1200" />
+              <input type="number" id="reasoningTokensInput" min="0" max="128000" step="50" value="1200" />
+            </div>
+            <div class="field-note" id="effortSupportNote">
+              Effort presets set a starting estimate; tune using <span class="mono">output_tokens_details.reasoning_tokens</span> (Responses API) or <span class="mono">completion_tokens_details.reasoning_tokens</span> (Chat Completions) from representative traffic (<a href="https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning" target="_blank" rel="noopener noreferrer">Reasoning models guide</a>).
+            </div>
+          </div>
+
+          <!-- Multi-turn Persisted Reasoning Context -->
+          <div class="subbox" id="multiTurnBox">
+            <div class="field-top">
+              <span class="field-label">Multi-Turn <span class="mono">reasoning.context</span> Carryover</span>
+              <span class="field-hint" id="contextModeDefaultHint">Default: all_turns</span>
+            </div>
+            <div class="two-col-inputs" style="margin-top: 6px;">
+              <div>
+                <label class="field-hint" for="reasoningContextSelect">Context Mode</label>
+                <select id="reasoningContextSelect" style="margin-top: 4px;">
+                  <option value="current_turn">current_turn (drop prior reasoning)</option>
+                  <option value="all_turns" selected>all_turns (carry prior reasoning)</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-hint" for="avgTurnsInput">Avg Conversation Turn Depth</label>
+                <input type="number" id="avgTurnsInput" min="1" max="30" step="1" value="1" style="margin-top: 4px;" />
+              </div>
+            </div>
+            <div class="field-note" id="multiTurnNote">
+              At turn depth &gt; 1 with <span class="mono">all_turns</span>, prior-turn reasoning items render into subsequent context, adding ~<span class="mono" id="carryoverTokensSpan">0</span> input tokens/request on average.
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT COLUMN: Results & Breakdown -->
+      <section aria-label="PTU calculation output">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Provisioned Capacity Estimate</div>
+              <div class="card-subtitle" id="resultSubtitle">gpt-6.2-sol (2026-11-17) · Global Provisioned</div>
+            </div>
+            <span class="badge badge-ok mono" id="latencyBadge">SLA: 99% &gt; 50 TPS</span>
+          </div>
+
+          <!-- Hero KPIs -->
+          <div class="kpi-grid">
+            <div class="kpi-card primary">
+              <div class="kpi-label">Deployable PTUs</div>
+              <div class="kpi-value" id="kpiDeployPtu">420</div>
+              <div class="kpi-meta" id="kpiIncrementMeta">Min 15 · Step +5 PTU</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Raw Estimated PTUs</div>
+              <div class="kpi-value" id="kpiRawPtu">415.93</div>
+              <div class="kpi-meta" id="kpiUtilMeta">99.0% peak utilization</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Normalized TPM</div>
+              <div class="kpi-value" id="kpiNormTpm">1,227,000</div>
+              <div class="kpi-meta" id="kpiPerPtuMeta">2,950 Norm TPM / PTU</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Reasoning Share</div>
+              <div class="kpi-value" id="kpiReasoningShare">58.7%</div>
+              <div class="kpi-meta" id="kpiTotalOutMeta">1,550 total out tok/call</div>
+            </div>
+          </div>
+
+          <!-- Deployment Scope Comparison -->
+          <div class="sku-strip" aria-label="Compare deployment scopes">
+            <div class="sku-box selected" data-sku-card="global">
+              <div class="sku-name">
+                <span>Global Provisioned</span>
+                <span class="mono" style="font-size:10.5px;">Global</span>
+              </div>
+              <div class="sku-ptu" id="skuGlobalPtu">420 PTU</div>
+              <div class="sku-detail" id="skuGlobalRule">Min 15 · Step 5</div>
+            </div>
+            <div class="sku-box" data-sku-card="datazone">
+              <div class="sku-name">
+                <span>Data Zone Provisioned</span>
+                <span class="mono" style="font-size:10.5px;">US / EU</span>
+              </div>
+              <div class="sku-ptu" id="skuDzPtu">420 PTU</div>
+              <div class="sku-detail" id="skuDzRule">Min 15 · Step 5</div>
+            </div>
+            <div class="sku-box" data-sku-card="regional">
+              <div class="sku-name">
+                <span>Regional Provisioned</span>
+                <span class="mono" style="font-size:10.5px;">Single Region</span>
+              </div>
+              <div class="sku-ptu" id="skuRegionalPtu">425 PTU</div>
+              <div class="sku-detail" id="skuRegionalRule">Min 25 · Step 25</div>
+            </div>
+          </div>
+
+          <!-- Visual Capacity Share Bar -->
+          <div class="share-section">
+            <div class="field-top">
+              <span class="field-label">Normalized PTU Capacity Consumption Breakdown</span>
+              <span class="field-hint" id="rawTpmSummaryHint">Raw Traffic: 540,000 in TPM · 186,000 out TPM</span>
+            </div>
+            <div class="share-bar" role="img" aria-label="Capacity consumption share bar">
+              <div class="share-seg-input" id="segInput" style="width: 25%;"></div>
+              <div class="share-seg-cache" id="segCache" style="width: 10%;"></div>
+              <div class="share-seg-visible" id="segVisible" style="width: 15%;"></div>
+              <div class="share-seg-reasoning" id="segReasoning" style="width: 50%;"></div>
+            </div>
+            <div class="share-legend">
+              <span class="legend-item"><span class="legend-swatch share-seg-input"></span>Uncached Input: <strong class="mono" id="legInputPct">0%</strong></span>
+              <span class="legend-item"><span class="legend-swatch share-seg-cache"></span>Cache Read / Write: <strong class="mono" id="legCachePct">0%</strong></span>
+              <span class="legend-item"><span class="legend-swatch share-seg-visible"></span>Visible Output: <strong class="mono" id="legVisiblePct">0%</strong></span>
+              <span class="legend-item"><span class="legend-swatch share-seg-reasoning"></span>Hidden Reasoning: <strong class="mono" id="legReasoningPct">0%</strong></span>
+            </div>
+          </div>
+
+          <!-- Step-by-Step Formula Proof -->
+          <div class="formula-box">
+            <div class="field-top" style="margin-bottom: 8px;">
+              <span class="field-label" id="formulaTitle">Step-by-Step Sizing Walkthrough (Microsoft Learn Formula)</span>
+              <span class="badge mono" id="formulaMethodTag">GPT-6 Normalized Weights</span>
+            </div>
+            <div id="formulaStepsContainer"></div>
+          </div>
+
+          <!-- Reasoning Sensitivity Matrix -->
+          <div style="margin-bottom: 16px;">
+            <div class="field-top" style="margin-bottom: 8px;">
+              <span class="field-label">Reasoning Token Sensitivity (Holding Prompt &amp; RPM Constant)</span>
+              <span class="field-hint">Click any row to apply reasoning budget</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Effort Profile</th>
+                    <th class="num">Reasoning Tok / Call</th>
+                    <th class="num">Total Output / Call</th>
+                    <th class="num">Normalized TPM</th>
+                    <th class="num">Raw PTUs</th>
+                    <th class="num">Deployable PTUs</th>
+                  </tr>
+                </thead>
+                <tbody id="sensitivityTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Automated Guardrails & Architecture Advisories -->
+          <div>
+            <div class="field-label" style="margin-bottom: 6px;">Microsoft Learn Sizing &amp; Architecture Guardrails</div>
+            <div class="advisories" id="advisoriesContainer"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Multi-Tab Section -->
+    <section class="bottom-section">
+      <div class="tab-bar" role="tablist">
+        <button type="button" class="tab-btn active" data-tab="comparePane" role="tab">
+          Compare All 42 Reasoning Models
+        </button>
+        <button type="button" class="tab-btn" data-tab="portalGuidePane" role="tab">
+          Azure Portal &amp; Telemetry Guide
+        </button>
+        <button type="button" class="tab-btn" data-tab="portfolioPane" role="tab">
+          Multi-Workload Portfolio (<span id="portfolioCount">0</span>)
+        </button>
+        <button type="button" class="tab-btn" data-tab="referencePane" role="tab">
+          Microsoft Learn Formulas &amp; Citations
+        </button>
+      </div>
+
+      <!-- TAB 1: Cross-Model Comparison -->
+      <div class="tab-pane active card" id="comparePane">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Cross-Model PTU Sizing Comparison</div>
+            <div class="card-subtitle">
+              Evaluates your current workload (<span class="mono" id="compareWorkloadSummary"></span>) across all 42 Azure OpenAI &amp; Foundry Partner reasoning models in Microsoft Foundry. Click any row to load that model.
+            </div>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Model</th>
+                <th>Version</th>
+                <th>Sizing Method</th>
+                <th class="num">TPM / PTU</th>
+                <th class="num">Output Weight</th>
+                <th class="num">Normalized TPM</th>
+                <th class="num">Raw PTUs</th>
+                <th class="num">Global / DZ PTUs</th>
+                <th class="num">Regional PTUs</th>
+                <th>Latency SLA</th>
+              </tr>
+            </thead>
+            <tbody id="comparisonTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- TAB 2: Azure Portal & Telemetry Guide -->
+      <div class="tab-pane card" id="portalGuidePane">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Where to Find Sizing Values in the Azure Portal &amp; API Telemetry</div>
+            <div class="card-subtitle">
+              Exact Azure Monitor metric names, 1-minute peak formulas, API usage fields, and conservative greenfield defaults for every calculator input.
+            </div>
+          </div>
+          <span class="badge badge-accent mono">PT1M Peak Sizing</span>
+        </div>
+
+        <div class="step-banner-grid">
+          <div class="step-card">
+            <div class="step-card-num">Step 1 · Open Metrics Explorer</div>
+            <h4>Navigate to Azure Monitor Metrics</h4>
+            <p>
+              Go to <span class="mono">Azure portal → Azure OpenAI / Microsoft Foundry resource → Monitoring → Metrics</span> (or <span class="mono">Overview → Go to Microsoft Foundry portal → Metrics</span>).
+            </p>
+          </div>
+          <div class="step-card">
+            <div class="step-card-num">Step 2 · Configure Peak-Minute View</div>
+            <h4>Set 1-Minute Grain &amp; Deployment Filter</h4>
+            <p>
+              Set <strong>Time granularity = <span class="mono">1 minute</span></strong> (<span class="mono">PT1M</span>) across a representative 7–30 day window and <strong>Add filter → <span class="mono">ModelDeploymentName</span></strong> so you size for peak-minute bursts rather than hourly averages.
+            </p>
+          </div>
+          <div class="step-card">
+            <div class="step-card-num">Step 3 · Validate Live PTU Deployments</div>
+            <h4>Check Utilization V2 &amp; Active Tokens</h4>
+            <p>
+              On active PTU deployments, inspect <strong>Provisioned-managed Utilization V2</strong> (<span class="mono">AzureOpenAIProvisionedManagedUtilizationV2</span>, replaces deprecated V1) and <strong>Active Tokens</strong> (<span class="mono">ActiveTokens</span>).
+            </p>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Calculator Input</th>
+                <th>Where in Azure Portal (Monitoring → Metrics)</th>
+                <th>Aggregation &amp; Formula (1m Peak)</th>
+                <th>API JSON / Logs Fallback &amp; Default</th>
+                <th>Microsoft Learn Docs</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Peak RPM</strong></td>
+                <td>
+                  <strong>Azure OpenAI Requests</strong><br />
+                  <span class="mono">AzureOpenAIRequests</span>
+                </td>
+                <td>
+                  <strong>Sum</strong> at <span class="mono">1 minute</span> grain — take highest 1-minute spike in target window
+                </td>
+                <td>
+                  Count requests/min in <span class="mono">AzureDiagnostics</span> (<span class="mono">RequestResponse</span> logs) or gateway telemetry
+                </td>
+                <td>
+                  <a href="https://learn.microsoft.com/en-us/azure/foundry/openai/monitor-openai-reference#category-azure-openai---http-requests" target="_blank" rel="noopener noreferrer">HTTP requests metrics</a>
+                </td>
+              </tr>
+              <tr>
+                <td><strong>Avg Prompt Size</strong><br />(Input Tokens / Call)</td>
+                <td>
+                  <strong>Processed Prompt Tokens</strong><br />
+                  <span class="mono">ProcessedPromptTokens</span>
+                </td>
+                <td>
+                  <span class="mono">ProcessedPromptTokens</span> (<strong>Sum</strong>, <span class="mono">1m</span>) ÷ <span class="mono">AzureOpenAIRequests</span> (<strong>Sum</strong>, <span class="mono">1m</span>) at peak minute
+                </td>
+                <td>
+                  <span class="mono">usage.input_tokens</span> (Responses API) or <span class="mono">usage.prompt_tokens</span> (Chat Completions)
+                </td>
+                <td>
+                  <a href="https://learn.microsoft.com/en-us/azure/foundry/openai/monitor-openai-reference#category-azure-openai---usage" target="_blank" rel="noopener noreferrer">Usage metrics</a>
+                </td>
+              </tr>
+              <tr>
+                <td><strong>Prompt Cache Hit Rate (%) / Cached Input (%)</strong></td>
+                <td>
+                  <strong>Prompt Token Cache Match Rate</strong> (<span class="mono">AzureOpenAIContextTokensCacheMatchRate</span>) or <strong>Cached Prompt Tokens</strong> (<span class="mono">AzureOpenAIContextTokensCached</span>)
+                </td>
+                <td>
+                  <strong>Average</strong> (<span class="mono">%</span>), or <span class="mono">Cached Prompt Tokens</span> (<strong>Sum</strong>) ÷ <span class="mono">Processed Prompt Tokens</span> × 100
+                </td>
+                <td>
+                  <span class="mono">usage.input_tokens_details.cached_tokens</span> / <span class="mono">usage.prompt_tokens_details.cached_tokens</span> · Greenfield default: <span class="mono">0%</span>
+                </td>
+                <td>
+                  <a href="https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/prompt-caching" target="_blank" rel="noopener noreferrer">Prompt caching</a>
+                </td>
+              </tr>
+              <tr>
+                <td><strong>Long-Context Request Share (%)</strong><br />(GPT-6+)</td>
+                <td>
+                  <strong>Long Context Prompt Tokens</strong><br />
+                  <span class="mono">AzureOpenAILongContextContextTokens</span>
+                </td>
+                <td>
+                  <span class="mono">Long Context Prompt Tokens</span> (<strong>Sum</strong>, <span class="mono">1m</span>) ÷ <span class="mono">Processed Prompt Tokens</span> × 100
+                </td>
+                <td>
+                  Share of traffic from individual calls with <span class="mono">&gt; 272,000</span> input tokens · Default: <span class="mono">0%</span> for standard prompts
+                </td>
+                <td>
+                  <a href="https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure#short-context-and-long-context" target="_blank" rel="noopener noreferrer">Short vs. long context</a>
+                </td>
+              </tr>
+              <tr>
+                <td><strong>30m Cache Write (%)</strong><br />(GPT-6+)</td>
+                <td>
+                  <strong>Cached Write Prompt Tokens (30 minute TTL)</strong><br />
+                  <span class="mono">AzureOpenAIContextTokensCachedWrite</span>
+                </td>
+                <td>
+                  <span class="mono">Cached Write Prompt Tokens (30m)</span> (<strong>Sum</strong>, <span class="mono">1m</span>) ÷ <span class="mono">Processed Prompt Tokens</span> × 100
+                </td>
+                <td>
+                  Default ephemeral cache writes on new prefix misses · Typical steady-state: <span class="mono">5%–15%</span> (or <span class="mono">0%</span> if uncached)
+                </td>
+                <td>
+                  <a href="https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/prompt-caching#configure-prompt-cache-breakpoints" target="_blank" rel="noopener noreferrer">Cache breakpoints &amp; TTL</a>
+                </td>
+              </tr>
+              <tr>
+                <td><strong>12h Cache Write (%)</strong><br />(GPT-6+)</td>
+                <td>
+                  <strong>Cached Write Prompt Tokens (12 hour TTL)</strong><br />
+                  <span class="mono">AzureOpenAIContextTokensCachedWrite12h</span>
+                </td>
+                <td>
+                  <span class="mono">Cached Write Prompt Tokens (12h)</span> (<strong>Sum</strong>, <span class="mono">1m</span>) ÷ <span class="mono">Processed Prompt Tokens</span> × 100
+                </td>
+                <td>
+                  Only active when requests set <span class="mono">prompt_cache_options.ttl = "12h"</span> on Responses/Decisions API · Default: <span class="mono">0%</span>
+                </td>
+                <td>
+                  <a href="https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/prompt-caching#configure-prompt-cache-breakpoints" target="_blank" rel="noopener noreferrer">Cache breakpoints &amp; TTL</a>
+                </td>
+              </tr>
+              <tr>
+                <td><strong>Visible Output Tokens / Call</strong></td>
+                <td>
+                  <strong>Generated Completion Tokens</strong><br />
+                  <span class="mono">GeneratedTokens</span> (combined total output)
+                </td>
+                <td>
+                  <span class="mono">(GeneratedTokens ÷ AzureOpenAIRequests) − reasoning_tokens</span> at <span class="mono">1m</span> peak
+                </td>
+                <td>
+                  <span class="mono">usage.output_tokens − reasoning_tokens</span> (Responses API) or <span class="mono">usage.completion_tokens − reasoning_tokens</span>
+                </td>
+                <td>
+                  <a href="https://learn.microsoft.com/en-us/azure/foundry-classic/openai/how-to/monitor-openai" target="_blank" rel="noopener noreferrer">Monitor Azure OpenAI</a>
+                </td>
+              </tr>
+              <tr>
+                <td><strong>Hidden Reasoning Tokens</strong><br />(<span class="mono">reasoning_tokens</span>)</td>
+                <td>
+                  Included inside <strong>Generated Completion Tokens</strong> (<span class="mono">GeneratedTokens</span>); split via Diagnostic Logs
+                </td>
+                <td>
+                  Average or P95 <span class="mono">reasoning_tokens</span> per request from benchmark or <span class="mono">Monitoring → Diagnostic settings</span>
+                </td>
+                <td>
+                  <span class="mono">usage.output_tokens_details.reasoning_tokens</span> or <span class="mono">usage.completion_tokens_details.reasoning_tokens</span>
+                </td>
+                <td>
+                  <a href="https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning" target="_blank" rel="noopener noreferrer">Reasoning models</a> ·
+                  <a href="https://learn.microsoft.com/en-us/azure/azure-monitor/essentials/create-diagnostic-settings" target="_blank" rel="noopener noreferrer">Diagnostic settings</a>
+                </td>
+              </tr>
+              <tr>
+                <td><strong>Multi-Turn <span class="mono">reasoning.context</span></strong></td>
+                <td>
+                  Application request configuration (reflected in <span class="mono">ProcessedPromptTokens</span> on turns &gt; 1)
+                </td>
+                <td>
+                  Inspect request payload: <span class="mono">"all_turns"</span> (default on GPT-5.6 / GPT-6) vs <span class="mono">"current_turn"</span>
+                </td>
+                <td>
+                  If passing <span class="mono">previous_response_id</span> / multi-turn state, set Avg Turn Depth to match session length (default <span class="mono">1</span>)
+                </td>
+                <td>
+                  <a href="https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning" target="_blank" rel="noopener noreferrer">Reasoning context</a>
+                </td>
+              </tr>
+              <tr>
+                <td><strong>Live PTU Utilization &amp; Regional Capacity</strong></td>
+                <td>
+                  <strong>Provisioned-managed Utilization V2</strong> (<span class="mono">AzureOpenAIProvisionedManagedUtilizationV2</span>) &amp; <span class="mono">Management center → Quota</span>
+                </td>
+                <td>
+                  <strong>Average / Max</strong> (<span class="mono">%</span>) at <span class="mono">1m</span> grain; check <span class="mono">Deployments → + Deploy model → Provisioned</span> for live capacity
+                </td>
+                <td>
+                  Configure <span class="mono">Spillover</span> to a Standard deployment so bursts &gt; 100% PTU utilization avoid HTTP 429s
+                </td>
+                <td>
+                  <a href="https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/provisioned-throughput-sizing" target="_blank" rel="noopener noreferrer">PTU sizing</a> ·
+                  <a href="https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/spillover-traffic-management" target="_blank" rel="noopener noreferrer">Spillover</a>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- TAB 3: Portfolio Stack -->
+      <div class="tab-pane card" id="portfolioPane">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Multi-Workload PTU Portfolio</div>
+            <div class="card-subtitle">
+              Combine multiple agents or endpoints (e.g., fast router + deep planner) to total your subscription quota and Azure Reservation needs.
+            </div>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="btn btn-sm" id="btnExportCsv">Export CSV</button>
+            <button type="button" class="btn btn-sm" id="btnClearPortfolio">Clear All</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Workload Label</th>
+                <th>Model</th>
+                <th>Deployment Scope</th>
+                <th class="num">Peak RPM</th>
+                <th class="num">Prompt Tok</th>
+                <th class="num">Vis + Reas Out</th>
+                <th class="num">Raw PTUs</th>
+                <th class="num">Deployable PTUs</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="portfolioTableBody"></tbody>
+            <tfoot id="portfolioTableFoot"></tfoot>
+          </table>
+        </div>
+      </div>
+
+      <!-- TAB 4: Official Reference -->
+      <div class="tab-pane card" id="referencePane">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Methodology, Quota vs. Capacity &amp; Official Microsoft Learn Sources</div>
+            <div class="card-subtitle">All parameters and formulas correspond directly to published Microsoft Foundry documentation</div>
+          </div>
+        </div>
+        <div class="ref-grid">
+          <div class="ref-block">
+            <h4>1. Output-to-Input Ratio Sizing (GPT-5.x, Partner PTU &amp; O-Series)</h4>
+            <ul>
+              <li><span class="mono">Input TPM = Peak RPM × Avg Prompt Tokens</span></li>
+              <li><span class="mono">Output TPM = Peak RPM × (Visible Output + Reasoning Tokens)</span></li>
+              <li><span class="mono">Normalized TPM = (Input TPM × (1 − Cache Rate)) + (Ratio × Output TPM)</span></li>
+              <li><span class="mono">Raw PTUs = Normalized TPM ÷ Input TPM per PTU</span></li>
+              <li>Cached prompt tokens are deducted 100% under ratio sizing. Fireworks on Foundry PTU models use published Global Standard output-to-input price ratios on Global &amp; US Data Zone SKUs (no Regional PTU).</li>
+            </ul>
+          </div>
+          <div class="ref-block">
+            <h4>2. Normalized Token Sizing (GPT-6 Astra &amp; Newer)</h4>
+            <ul>
+              <li>Aligns PTU consumption with Global Standard token pricing across short- and long-context requests.</li>
+              <li>Short-context weights: Uncached <span class="mono">1.0</span>, Cached <span class="mono">0.1</span> (GPT-6.0) or <span class="mono">0.05</span> (GPT-6.1+), 30m Write <span class="mono">1.25</span>, 12h Write <span class="mono">2.5</span>, Output+Reasoning <span class="mono">5.0</span>.</li>
+              <li>Long-context weights: Uncached <span class="mono">2.0</span>, Cached <span class="mono">0.2</span> (GPT-6.0) or <span class="mono">0.1</span> (GPT-6.1+), 30m Write <span class="mono">2.5</span>, 12h Write <span class="mono">5.0</span>, Output+Reasoning <span class="mono">7.5</span>.</li>
+              <li>Assign each token to its category once; for new GA models pending Learn PTU rows (<span class="mono">gpt-6.3-astra</span>, <span class="mono">gpt-6.1-terra</span>), enter a portal TPM/PTU override in Card 1.</li>
+            </ul>
+          </div>
+          <div class="ref-block">
+            <h4>3. Reasoning Operational &amp; Lifecycle Guidance</h4>
+            <ul>
+              <li>Hidden <span class="mono">reasoning_tokens</span> occupy context window budget and are weighted as output tokens; <span class="mono">reasoning.mode = "pro"</span> (GPT-5.6 / GPT-6) and experimental 24h persistent reasoning (<span class="mono">gpt-6.3-astra</span>) multiply output consumption.</li>
+              <li>Reserve at least <strong>25,000 tokens</strong> in <span class="mono">max_output_tokens</span> while benchmarking a new workload to avoid <span class="mono">incomplete</span> responses.</li>
+              <li>O-series models (<span class="mono">o3</span>, <span class="mono">o4-mini</span>, <span class="mono">o3-mini</span>, <span class="mono">o1</span>) were deprecated <span class="mono">2026-11-19</span>; migrate to <span class="mono">gpt-5.6-sol</span> or <span class="mono">gpt-5.6-terra</span>.</li>
+              <li>Standard-only frontier reasoning models (Anthropic Claude 5.x, <span class="mono">grok-4.7</span>, <span class="mono">MAI-Thinking-1</span>, <span class="mono">gpt-chat-latest</span>, <span class="mono">gpt-5.4-pro</span>) do not have PTU SKUs as of Dec 2026.</li>
+            </ul>
+          </div>
+          <div class="ref-block">
+            <h4>4. Official Microsoft Learn Documentation</h4>
+            <ul>
+              <li>
+                <a href="https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/provisioned-throughput-sizing" target="_blank" rel="noopener noreferrer">
+                  Determine PTU sizing for a workload — Microsoft Foundry
+                </a>
+              </li>
+              <li>
+                <a href="https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning" target="_blank" rel="noopener noreferrer">
+                  Azure OpenAI reasoning models — Microsoft Foundry
+                </a>
+              </li>
+              <li>
+                <a href="https://learn.microsoft.com/en-us/azure/foundry/how-to/fireworks/fireworks-model-catalog#provisioned-throughput-units-ptu" target="_blank" rel="noopener noreferrer">
+                  Fireworks on Microsoft Foundry model catalog &amp; PTU sizing
+                </a>
+              </li>
+              <li>
+                <a href="https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure" target="_blank" rel="noopener noreferrer">
+                  Foundry Models sold directly by Azure (Short vs. Long context &amp; SKUs)
+                </a>
+              </li>
+              <li>
+                <a href="https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/claude-models" target="_blank" rel="noopener noreferrer">
+                  Anthropic Claude models in Microsoft Foundry (Standard-only)
+                </a>
+              </li>
+              <li>
+                <a href="https://learn.microsoft.com/en-us/azure/foundry/openai/concepts/model-retirement-schedule" target="_blank" rel="noopener noreferrer">
+                  Model retirement schedule &amp; recommended replacements
+                </a>
+              </li>
+              <li>
+                <a href="https://learn.microsoft.com/en-us/azure/foundry/openai/monitor-openai-reference" target="_blank" rel="noopener noreferrer">
+                  Monitor Azure OpenAI data reference (Metrics &amp; Logs)
+                </a>
+              </li>
+              <li>
+                <a href="https://learn.microsoft.com/en-us/azure/foundry-classic/openai/how-to/monitor-openai" target="_blank" rel="noopener noreferrer">
+                  How to monitor Azure OpenAI in Microsoft Foundry
+                </a>
+              </li>
+              <li>
+                <a href="https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/prompt-caching" target="_blank" rel="noopener noreferrer">
+                  Prompt caching &amp; cache breakpoints (30m / 12h TTL)
+                </a>
+              </li>
+              <li>
+                <a href="https://learn.microsoft.com/en-us/azure/foundry/openai/concepts/provisioned-throughput" target="_blank" rel="noopener noreferrer">
+                  What is provisioned throughput for Foundry Models?
+                </a>
+              </li>
+              <li>
+                <a href="https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/spillover-traffic-management" target="_blank" rel="noopener noreferrer">
+                  Manage traffic with spillover for provisioned deployments
+                </a>
+              </li>
+              <li>
+                <a href="https://learn.microsoft.com/en-us/azure/azure-monitor/essentials/create-diagnostic-settings" target="_blank" rel="noopener noreferrer">
+                  Create diagnostic settings in Azure Monitor
+                </a>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer-note">
+      <span>
+        <strong>Non-Binding Sizing Disclaimer:</strong> All outputs are directional, non-binding planning approximations grounded in published Microsoft Foundry per-model throughput parameters—not a guarantee of realized throughput, latency, regional capacity availability, or Azure pricing/cost. Realized PTU utilization varies with call concurrency, prompt length variance, cache hit behavior, and hidden <span class="mono">reasoning_tokens</span> bursts; always benchmark representative traffic and verify regional capacity availability before purchasing PTU Reservations (<a href="https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/provisioned-throughput-sizing" target="_blank" rel="noopener noreferrer">Microsoft Learn PTU sizing guidance</a>).
+      </span>
+      <span class="mono">Offline-Ready Standalone HTML · Zero External Dependencies</span>
+    </footer>
+  </div>
+
+  <div class="toast" id="toastBanner" role="status" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      // Normalized weight profiles from Microsoft Learn
+      const WEIGHT_PROFILES = {
+        gpt6_0: {
+          label: "GPT-6.0 Normalized Weights",
+          shortIn: 1.0,
+          shortCached: 0.1,
+          shortW30: 1.25,
+          shortW12: 2.5,
+          shortOut: 5.0,
+          longIn: 2.0,
+          longCached: 0.2,
+          longW30: 2.5,
+          longW12: 5.0,
+          longOut: 7.5
+        },
+        gpt6_1_plus: {
+          label: "GPT-6.1 / 6.2 Normalized Weights",
+          shortIn: 1.0,
+          shortCached: 0.05,
+          shortW30: 1.25,
+          shortW12: 2.5,
+          shortOut: 5.0,
+          longIn: 2.0,
+          longCached: 0.1,
+          longW30: 2.5,
+          longW12: 5.0,
+          longOut: 7.5
+        }
+      };
+
+      // Complete 42 reasoning models from Microsoft Learn PTU sizing, reasoning & Fireworks catalogs
+      const MODELS = [
+        {
+          id: "gpt-6.3-astra",
+          version: "2026-12-11",
+          series: "gpt6",
+          seriesLabel: "GPT-6 Reasoning · NEW",
+          isNew: true,
+          ptuStatus: "pending_learn",
+          regime: "normalized",
+          weightProfile: "gpt6_1_plus",
+          globalMin: 15,
+          globalStep: 5,
+          regionalMin: 25,
+          regionalStep: 25,
+          tpmPerPtu: null,
+          latency: "Pending Learn PTU table",
+          contextWindow: 1050000,
+          maxInput: 922000,
+          maxOutput: 128000,
+          efforts: ["low", "medium", "high", "xhigh", "max"],
+          defaultEffort: "medium",
+          supportsAllTurns: true,
+          defaultContextMode: "all_turns",
+          supportsProMode: true,
+          supportsPersistentReasoning: true,
+          toolsNote: "NEW (2026-12-11 GA): Standard-only on MS Learn as of Dec 2026 (PTU table pending). Supports reasoning.mode ('standard'|'pro'), Responses-API-only tools, no 'none' effort, and experimental 24h persistent reasoning (reasoning.experimental.persistent.deadline + clock tool)."
+        },
+        {
+          id: "gpt-6.2-sol",
+          version: "2026-11-17",
+          series: "gpt6",
+          seriesLabel: "GPT-6 Reasoning",
+          regime: "normalized",
+          weightProfile: "gpt6_1_plus",
+          globalMin: 15,
+          globalStep: 5,
+          regionalMin: 25,
+          regionalStep: 25,
+          tpmPerPtu: 2950,
+          latency: "99% > 50 TPS",
+          contextWindow: 1050000,
+          maxInput: 922000,
+          maxOutput: 128000,
+          efforts: ["low", "medium", "high", "xhigh", "max"],
+          defaultEffort: "medium",
+          supportsAllTurns: true,
+          defaultContextMode: "all_turns",
+          supportsProMode: true,
+          toolsNote: "Function tools require the Responses API (/v1/responses); supports reasoning.mode ('standard'|'pro'); reasoning_effort='none' is not supported."
+        },
+        {
+          id: "gpt-6.2-astra",
+          version: "2026-11-17",
+          series: "gpt6",
+          seriesLabel: "GPT-6 Reasoning",
+          regime: "normalized",
+          weightProfile: "gpt6_1_plus",
+          globalMin: 15,
+          globalStep: 5,
+          regionalMin: 25,
+          regionalStep: 25,
+          tpmPerPtu: 750,
+          latency: "99% > 40 TPS",
+          contextWindow: 1050000,
+          maxInput: 922000,
+          maxOutput: 128000,
+          efforts: ["low", "medium", "high", "xhigh", "max"],
+          defaultEffort: "medium",
+          supportsAllTurns: true,
+          defaultContextMode: "all_turns",
+          supportsProMode: true,
+          toolsNote: "Function tools require the Responses API (/v1/responses); supports reasoning.mode ('standard'|'pro'); reasoning_effort='none' is not supported."
+        },
+        {
+          id: "gpt-6.1-terra",
+          version: "2026-10-26",
+          series: "gpt6",
+          seriesLabel: "GPT-6 Reasoning · NEW",
+          isNew: true,
+          ptuStatus: "pending_learn",
+          regime: "normalized",
+          weightProfile: "gpt6_1_plus",
+          globalMin: 15,
+          globalStep: 5,
+          regionalMin: 25,
+          regionalStep: 25,
+          tpmPerPtu: null,
+          latency: "Pending Learn PTU table",
+          contextWindow: 1050000,
+          maxInput: 922000,
+          maxOutput: 128000,
+          efforts: ["none", "low", "medium", "high", "xhigh", "max"],
+          defaultEffort: "medium",
+          supportsAllTurns: true,
+          defaultContextMode: "all_turns",
+          supportsProMode: true,
+          toolsNote: "NEW (2026-10-26 GA): Standard-only on MS Learn as of Dec 2026 (PTU table pending). Supports 'none'..'max' reasoning_effort and reasoning.mode ('standard'|'pro')."
+        },
+        {
+          id: "gpt-6.1-sol",
+          version: "2026-09-29",
+          series: "gpt6",
+          seriesLabel: "GPT-6 Reasoning",
+          regime: "normalized",
+          weightProfile: "gpt6_1_plus",
+          globalMin: 15,
+          globalStep: 5,
+          regionalMin: 25,
+          regionalStep: 25,
+          tpmPerPtu: 3000,
+          latency: "99% > 50 TPS",
+          contextWindow: 1050000,
+          maxInput: 922000,
+          maxOutput: 128000,
+          efforts: ["low", "medium", "high", "xhigh", "max"],
+          defaultEffort: "medium",
+          supportsAllTurns: true,
+          defaultContextMode: "all_turns",
+          supportsProMode: true,
+          toolsNote: "Function tools require the Responses API (/v1/responses); supports reasoning.mode ('standard'|'pro'); default reasoning_effort is 'medium'."
+        },
+        {
+          id: "gpt-6-sol",
+          version: "2026-09-22",
+          series: "gpt6",
+          seriesLabel: "GPT-6 Reasoning",
+          regime: "normalized",
+          weightProfile: "gpt6_0",
+          globalMin: 15,
+          globalStep: 5,
+          regionalMin: 15,
+          regionalStep: 5,
+          tpmPerPtu: 3000,
+          latency: "99% > 80 TPS",
+          contextWindow: 1050000,
+          maxInput: 922000,
+          maxOutput: 128000,
+          efforts: ["none", "low", "medium", "high", "xhigh", "max"],
+          defaultEffort: "medium",
+          supportsAllTurns: true,
+          defaultContextMode: "all_turns",
+          supportsProMode: true,
+          toolsNote: "Supports reasoning.mode ('standard'|'pro'); use Responses API to combine function tools with reasoning (Chat Completions only supports tools when reasoning_effort='none')."
+        },
+        {
+          id: "gpt-6-luna",
+          version: "2026-09-22",
+          series: "gpt6",
+          seriesLabel: "GPT-6 Reasoning",
+          regime: "normalized",
+          weightProfile: "gpt6_0",
+          globalMin: 15,
+          globalStep: 5,
+          regionalMin: 15,
+          regionalStep: 5,
+          tpmPerPtu: 59400,
+          latency: "99% > 100 TPS",
+          contextWindow: 1050000,
+          maxInput: 922000,
+          maxOutput: 128000,
+          efforts: ["none", "low", "medium", "high", "xhigh", "max"],
+          defaultEffort: "medium",
+          supportsAllTurns: true,
+          defaultContextMode: "all_turns",
+          supportsProMode: true,
+          toolsNote: "High-efficiency GPT-6 model (59,400 Normalized TPM/PTU). Supports reasoning.mode ('standard'|'pro'); use Responses API for tool calling with active reasoning."
+        },
+        {
+          id: "gpt-6-astra",
+          version: "2026-09-03",
+          series: "gpt6",
+          seriesLabel: "GPT-6 Reasoning",
+          regime: "normalized",
+          weightProfile: "gpt6_0",
+          globalMin: 15,
+          globalStep: 5,
+          regionalMin: 25,
+          regionalStep: 25,
+          tpmPerPtu: 600,
+          latency: "99% > 40 TPS",
+          contextWindow: 1050000,
+          maxInput: 922000,
+          maxOutput: 128000,
+          efforts: ["low", "medium", "high", "xhigh", "max"],
+          defaultEffort: "medium",
+          supportsAllTurns: true,
+          defaultContextMode: "all_turns",
+          supportsProMode: true,
+          toolsNote: "Function tools require the Responses API; supports reasoning.mode ('standard'|'pro'); reasoning_effort='none' is not supported."
+        },
+        {
+          id: "gpt-5.6-sol",
+          version: "2026-07-09",
+          series: "gpt5",
+          seriesLabel: "GPT-5 Reasoning",
+          regime: "ratio",
+          outputRatio: 6,
+          globalMin: 15,
+          globalStep: 5,
+          regionalMin: 15,
+          regionalStep: 5,
+          tpmPerPtu: 1200,
+          latency: "99% > 80 TPS",
+          contextWindow: 1050000,
+          maxInput: 922000,
+          maxOutput: 128000,
+          efforts: ["none", "low", "medium", "high", "xhigh", "max"],
+          defaultEffort: "medium",
+          supportsAllTurns: true,
+          defaultContextMode: "all_turns",
+          supportsProMode: true,
+          toolsNote: "Supports reasoning.mode ('standard'|'pro') on Responses API (increases token consumption). Defaults reasoning.context to 'all_turns'."
+        },
+        {
+          id: "gpt-5.6-terra",
+          version: "2026-07-09",
+          series: "gpt5",
+          seriesLabel: "GPT-5 Reasoning",
+          regime: "ratio",
+          outputRatio: 6,
+          globalMin: 15,
+          globalStep: 5,
+          regionalMin: 15,
+          regionalStep: 5,
+          tpmPerPtu: 3000,
+          latency: "99% > 70 TPS",
+          contextWindow: 1050000,
+          maxInput: 922000,
+          maxOutput: 128000,
+          efforts: ["none", "low", "medium", "high", "xhigh", "max"],
+          defaultEffort: "medium",
+          supportsAllTurns: true,
+          defaultContextMode: "all_turns",
+          supportsProMode: true,
+          toolsNote: "Supports reasoning.mode ('standard'|'pro') on Responses API. Defaults reasoning.context to 'all_turns'."
+        },
+        {
+          id: "gpt-5.6-luna",
+          version: "2026-07-09",
+          series: "gpt5",
+          seriesLabel: "GPT-5 Reasoning",
+          regime: "ratio",
+          outputRatio: 6,
+          globalMin: 15,
+          globalStep: 5,
+          regionalMin: 15,
+          regionalStep: 5,
+          tpmPerPtu: 30000,
+          latency: "99% > 100 TPS",
+          contextWindow: 1050000,
+          maxInput: 922000,
+          maxOutput: 128000,
+          efforts: ["none", "low", "medium", "high", "xhigh", "max"],
+          defaultEffort: "medium",
+          supportsAllTurns: true,
+          defaultContextMode: "all_turns",
+          supportsProMode: true,
+          toolsNote: "High-throughput GPT-5.6 model (30,000 Input TPM/PTU). Supports reasoning.mode ('standard'|'pro'); defaults reasoning.context to 'all_turns'."
+        },
+        {
+          id: "gpt-5.5",
+          version: "2026-04-24",
+          series: "gpt5",
+          seriesLabel: "GPT-5 Reasoning",
+          regime: "ratio",
+          outputRatio: 6,
+          globalMin: 15,
+          globalStep: 5,
+          regionalMin: 50,
+          regionalStep: 50,
+          tpmPerPtu: 1200,
+          latency: "99% > 50 TPS",
+          contextWindow: 1050000,
+          maxInput: 922000,
+          combinedResponsesCap: 922000,
+          maxOutput: 128000,
+          efforts: ["none", "low", "medium", "high", "xhigh"],
+          defaultEffort: "medium",
+          supportsAllTurns: true,
+          defaultContextMode: "current_turn",
+          toolsNote: "Supports interleaved thinking between tool calls on the Responses API (where available generation tokens = 922,000 − prompt tokens)."
+        },
+        {
+          id: "gpt-5.4",
+          version: "2026-03-05",
+          series: "gpt5",
+          seriesLabel: "GPT-5 Reasoning",
+          regime: "ratio",
+          outputRatio: 6,
+          globalMin: 15,
+          globalStep: 5,
+          regionalMin: 50,
+          regionalStep: 50,
+          tpmPerPtu: 2400,
+          latency: "99% > 50 TPS",
+          contextWindow: 1050000,
+          maxInput: 922000,
+          ptuPromptCap: 128000,
+          maxOutput: 128000,
+          efforts: ["none", "low", "medium", "high", "xhigh"],
+          defaultEffort: "medium",
+          supportsAllTurns: true,
+          defaultContextMode: "current_turn",
+          toolsNote: "PTU Note: Prompts exceeding 128K tokens are not supported on PTU for gpt-5.4 and route to spillover (if configured) or return an error."
+        },
+        {
+          id: "gpt-5.4-mini",
+          version: "2026-03-17",
+          series: "gpt5",
+          seriesLabel: "GPT-5 Reasoning",
+          regime: "ratio",
+          outputRatio: 6,
+          globalMin: 15,
+          globalStep: 5,
+          regionalMin: 25,
+          regionalStep: 25,
+          tpmPerPtu: 7900,
+          latency: "99% > 100 TPS",
+          contextWindow: 400000,
+          maxInput: 272000,
+          maxOutput: 128000,
+          efforts: ["low", "medium", "high", "xhigh"],
+          defaultEffort: "medium",
+          supportsAllTurns: true,
+          defaultContextMode: "current_turn",
+          toolsNote: "Compact reasoning model with 400K context window (272K input / 128K output)."
+        },
+        {
+          id: "gpt-5.3-codex",
+          version: "2026-02-24",
+          series: "gpt5",
+          seriesLabel: "GPT-5 Reasoning",
+          regime: "ratio",
+          outputRatio: 8,
+          globalMin: 15,
+          globalStep: 5,
+          regionalMin: 50,
+          regionalStep: 50,
+          tpmPerPtu: 3400,
+          latency: "99% > 50 TPS",
+          contextWindow: 400000,
+          maxInput: 272000,
+          maxOutput: 128000,
+          efforts: ["low", "medium", "high"],
+          defaultEffort: "medium",
+          supportsAllTurns: false,
+          defaultContextMode: "current_turn",
+          toolsNote: "Supported on the Responses API (/v1/responses)."
+        },
+        {
+          id: "gpt-5.2",
+          version: "2025-12-11",
+          series: "gpt5",
+          seriesLabel: "GPT-5 Reasoning",
+          regime: "ratio",
+          outputRatio: 8,
+          globalMin: 15,
+          globalStep: 5,
+          regionalMin: 50,
+          regionalStep: 50,
+          tpmPerPtu: 3400,
+          latency: "99% > 50 TPS",
+          contextWindow: 400000,
+          maxInput: 272000,
+          maxOutput: 128000,
+          efforts: ["none", "low", "medium", "high"],
+          defaultEffort: "medium",
+          supportsAllTurns: false,
+          defaultContextMode: "current_turn",
+          toolsNote: "Reference model in Microsoft Learn's manual PTU sizing worked example (3,400 Input TPM/PTU, 8x output ratio)."
+        },
+        {
+          id: "gpt-5.2-codex",
+          version: "2026-01-14",
+          series: "gpt5",
+          seriesLabel: "GPT-5 Reasoning",
+          regime: "ratio",
+          outputRatio: 8,
+          globalMin: 15,
+          globalStep: 5,
+          regionalMin: 50,
+          regionalStep: 50,
+          tpmPerPtu: 3400,
+          latency: "99% > 50 TPS",
+          contextWindow: 400000,
+          maxInput: 272000,
+          maxOutput: 128000,
+          efforts: ["low", "medium", "high"],
+          defaultEffort: "medium",
+          supportsAllTurns: false,
+          defaultContextMode: "current_turn",
+          toolsNote: "Supported on the Responses API (/v1/responses)."
+        },
+        {
+          id: "gpt-5.1",
+          version: "2025-11-13",
+          series: "gpt5",
+          seriesLabel: "GPT-5 Reasoning",
+          regime: "ratio",
+          outputRatio: 8,
+          globalMin: 15,
+          globalStep: 5,
+          regionalMin: 50,
+          regionalStep: 50,
+          tpmPerPtu: 4750,
+          latency: "99% > 50 TPS",
+          contextWindow: 400000,
+          maxInput: 272000,
+          maxOutput: 128000,
+          efforts: ["none", "low", "medium", "high"],
+          defaultEffort: "none",
+          supportsAllTurns: false,
+          defaultContextMode: "current_turn",
+          toolsNote: "Note: gpt-5.1 defaults reasoning_effort to 'none'; pass an explicit effort level to enable reasoning."
+        },
+        {
+          id: "gpt-5.1-codex",
+          version: "2025-11-13",
+          series: "gpt5",
+          seriesLabel: "GPT-5 Reasoning",
+          regime: "ratio",
+          outputRatio: 8,
+          globalMin: 15,
+          globalStep: 5,
+          regionalMin: 50,
+          regionalStep: 50,
+          tpmPerPtu: 4750,
+          latency: "99% > 50 TPS",
+          contextWindow: 400000,
+          maxInput: 272000,
+          maxOutput: 128000,
+          efforts: ["none", "low", "medium", "high"],
+          defaultEffort: "medium",
+          supportsAllTurns: false,
+          defaultContextMode: "current_turn",
+          toolsNote: "Supported on the Responses API (/v1/responses)."
+        },
+        {
+          id: "gpt-5",
+          version: "2025-08-07",
+          series: "gpt5",
+          seriesLabel: "GPT-5 Reasoning",
+          regime: "ratio",
+          outputRatio: 8,
+          globalMin: 15,
+          globalStep: 5,
+          regionalMin: 50,
+          regionalStep: 50,
+          tpmPerPtu: 4750,
+          latency: "99% > 50 TPS",
+          contextWindow: 400000,
+          maxInput: 272000,
+          maxOutput: 128000,
+          efforts: ["minimal", "low", "medium", "high"],
+          defaultEffort: "medium",
+          supportsAllTurns: false,
+          defaultContextMode: "current_turn",
+          toolsNote: "Supports 'minimal' reasoning effort (parallel tool calls disabled at 'minimal')."
+        },
+        {
+          id: "gpt-5-mini",
+          version: "2025-08-07",
+          series: "gpt5",
+          seriesLabel: "GPT-5 Reasoning",
+          regime: "ratio",
+          outputRatio: 8,
+          globalMin: 15,
+          globalStep: 5,
+          regionalMin: 25,
+          regionalStep: 25,
+          tpmPerPtu: 23750,
+          latency: "99% > 80 TPS",
+          contextWindow: 400000,
+          maxInput: 272000,
+          maxOutput: 128000,
+          efforts: ["minimal", "low", "medium", "high"],
+          defaultEffort: "medium",
+          supportsAllTurns: false,
+          defaultContextMode: "current_turn",
+          toolsNote: "High-efficiency GPT-5 mini reasoning model (23,750 Input TPM/PTU)."
+        },
+        {
+          id: "DeepSeek-V3.2",
+          version: "1",
+          provider: "DeepSeek (Azure Direct)",
+          series: "partner",
+          seriesLabel: "Foundry Partner Reasoning (Azure Direct)",
+          ptuStatus: "pending_learn",
+          regime: "ratio",
+          outputRatio: 3,
+          globalMin: 100,
+          globalStep: 100,
+          dzSupported: true,
+          regionalSupported: false,
+          tpmPerPtu: null,
+          latency: "Portal Calculator",
+          contextWindow: 128000,
+          maxInput: 128000,
+          maxOutput: 128000,
+          efforts: ["medium", "high"],
+          defaultEffort: "medium",
+          supportsAllTurns: false,
+          defaultContextMode: "current_turn",
+          toolsNote: "Azure-direct Global & Data Zone (US/EU) Provisioned Managed GA. MS Learn omits its static TPM/PTU row and directs sizing to the Foundry portal capacity calculator—enter your portal TPM/PTU override below, or select FW-DeepSeek-V3.2 for published Fireworks PTU numbers."
+        },
+        {
+          id: "FW-DeepSeek-V4.1-Flash",
+          version: "2026-09",
+          provider: "Fireworks on Foundry",
+          series: "partner",
+          seriesLabel: "Fireworks on Foundry PTU",
+          regime: "ratio",
+          priceDerivedRatio: true,
+          outputRatio: 6,
+          globalMin: 5,
+          globalStep: 1,
+          dzSupported: false,
+          regionalSupported: false,
+          tpmPerPtu: 11000,
+          latency: "99% > 50 TPS",
+          contextWindow: 1000000,
+          maxInput: 1000000,
+          maxOutput: 384000,
+          efforts: ["low", "medium", "high"],
+          defaultEffort: "medium",
+          supportsAllTurns: false,
+          defaultContextMode: "current_turn",
+          toolsNote: "Fireworks on Microsoft Foundry Global Provisioned PTU (11,000 Input TPM/PTU, min 5, step 1; Global only, 6x price-derived output ratio)."
+        },
+        {
+          id: "FW-DeepSeek-V4-Pro",
+          version: "2026-04",
+          provider: "Fireworks on Foundry",
+          series: "partner",
+          seriesLabel: "Fireworks on Foundry PTU",
+          regime: "ratio",
+          priceDerivedRatio: true,
+          outputRatio: 4,
+          globalMin: 800,
+          globalStep: 400,
+          dzSupported: true,
+          regionalSupported: false,
+          tpmPerPtu: 100,
+          latency: "99% > 50 TPS",
+          contextWindow: 1000000,
+          maxInput: 1000000,
+          maxOutput: 384000,
+          efforts: ["low", "medium", "high"],
+          defaultEffort: "medium",
+          supportsAllTurns: false,
+          defaultContextMode: "current_turn",
+          toolsNote: "Fireworks on Microsoft Foundry Global & US Data Zone PTU (100 Input TPM/PTU, min 800, step 400; 4x price-derived output ratio)."
+        },
+        {
+          id: "FW-DeepSeek-V4-Flash",
+          version: "2026-04",
+          provider: "Fireworks on Foundry",
+          series: "partner",
+          seriesLabel: "Fireworks on Foundry PTU",
+          regime: "ratio",
+          priceDerivedRatio: true,
+          outputRatio: 4,
+          globalMin: 200,
+          globalStep: 100,
+          dzSupported: true,
+          regionalSupported: false,
+          tpmPerPtu: 1400,
+          latency: "99% > 50 TPS",
+          contextWindow: 1000000,
+          maxInput: 1000000,
+          maxOutput: 384000,
+          efforts: ["low", "medium", "high"],
+          defaultEffort: "medium",
+          supportsAllTurns: false,
+          defaultContextMode: "current_turn",
+          toolsNote: "Fireworks on Microsoft Foundry Global & US Data Zone PTU (1,400 Input TPM/PTU, min 200, step 100; 4x price-derived output ratio)."
+        },
+        {
+          id: "FW-DeepSeek-V3.2",
+          version: "v1",
+          provider: "Fireworks on Foundry",
+          series: "partner",
+          seriesLabel: "Fireworks on Foundry PTU",
+          regime: "ratio",
+          priceDerivedRatio: true,
+          outputRatio: 3,
+          globalMin: 1080,
+          globalStep: 540,
+          dzSupported: true,
+          regionalSupported: false,
+          tpmPerPtu: 833,
+          latency: "99% > 50 TPS",
+          contextWindow: 160000,
+          maxInput: 160000,
+          maxOutput: 128000,
+          efforts: ["medium", "high"],
+          defaultEffort: "medium",
+          supportsAllTurns: false,
+          defaultContextMode: "current_turn",
+          toolsNote: "Fireworks on Microsoft Foundry Global & US Data Zone PTU (833 Input TPM/PTU, min 1,080, step 540; 3x price-derived output ratio)."
+        },
+        {
+          id: "FW-Kimi-K3.1-Pro",
+          version: "2026-11",
+          provider: "Fireworks on Foundry",
+          series: "partner",
+          seriesLabel: "Fireworks on Foundry PTU · NEW",
+          isNew: true,
+          regime: "ratio",
+          priceDerivedRatio: true,
+          outputRatio: 4,
+          globalMin: 1200,
+          globalStep: 600,
+          dzSupported: true,
+          regionalSupported: false,
+          tpmPerPtu: 1950,
+          latency: "99% > 50 TPS",
+          contextWindow: 1000000,
+          maxInput: 1000000,
+          maxOutput: 262144,
+          efforts: ["low", "medium", "high"],
+          defaultEffort: "medium",
+          supportsAllTurns: false,
+          defaultContextMode: "current_turn",
+          toolsNote: "NEW: Fireworks on Microsoft Foundry Global & US Data Zone PTU (1,950 Input TPM/PTU, min 1,200, step 600; 4x price-derived output ratio)."
+        },
+        {
+          id: "FW-Kimi-K3",
+          version: "2026",
+          provider: "Fireworks on Foundry",
+          series: "partner",
+          seriesLabel: "Fireworks on Foundry PTU",
+          regime: "ratio",
+          priceDerivedRatio: true,
+          outputRatio: 4,
+          globalMin: 5,
+          globalStep: 1,
+          dzSupported: false,
+          regionalSupported: false,
+          tpmPerPtu: 985,
+          latency: "99% > 50 TPS",
+          contextWindow: 1000000,
+          maxInput: 1000000,
+          maxOutput: 262144,
+          efforts: ["low", "medium", "high"],
+          defaultEffort: "medium",
+          supportsAllTurns: false,
+          defaultContextMode: "current_turn",
+          toolsNote: "Fireworks on Microsoft Foundry Global Provisioned PTU (985 Input TPM/PTU, min 5, step 1; Global only, 4x price-derived output ratio)."
+        },
+        {
+          id: "FW-Kimi-K2.7-Code",
+          version: "2026",
+          provider: "Fireworks on Foundry",
+          series: "partner",
+          seriesLabel: "Fireworks on Foundry PTU",
+          regime: "ratio",
+          priceDerivedRatio: true,
+          outputRatio: 4.17,
+          globalMin: 400,
+          globalStep: 200,
+          dzSupported: true,
+          regionalSupported: false,
+          tpmPerPtu: 1000,
+          latency: "99% > 50 TPS",
+          contextWindow: 256000,
+          maxInput: 256000,
+          maxOutput: 256000,
+          efforts: ["low", "medium", "high"],
+          defaultEffort: "medium",
+          supportsAllTurns: false,
+          defaultContextMode: "current_turn",
+          toolsNote: "Fireworks on Microsoft Foundry Global & US Data Zone PTU (1,000 Input TPM/PTU, min 400, step 200; 4.17x price-derived output ratio)."
+        },
+        {
+          id: "FW-Kimi-K2-Thinking",
+          version: "2026",
+          provider: "Fireworks on Foundry",
+          series: "partner",
+          seriesLabel: "Fireworks on Foundry PTU",
+          regime: "ratio",
+          priceDerivedRatio: true,
+          outputRatio: 4.17,
+          globalMin: 720,
+          globalStep: 360,
+          dzSupported: true,
+          regionalSupported: false,
+          tpmPerPtu: 389,
+          latency: "99% > 50 TPS",
+          contextWindow: 256000,
+          maxInput: 256000,
+          maxOutput: 256000,
+          efforts: ["medium", "high"],
+          defaultEffort: "medium",
+          supportsAllTurns: false,
+          defaultContextMode: "current_turn",
+          toolsNote: "Fireworks on Microsoft Foundry Global & US Data Zone PTU (389 Input TPM/PTU, min 720, step 360; 4.17x price-derived output ratio)."
+        },
+        {
+          id: "FW-GLM-5.3",
+          version: "2026",
+          provider: "Fireworks on Foundry",
+          series: "partner",
+          seriesLabel: "Fireworks on Foundry PTU · NEW",
+          isNew: true,
+          regime: "ratio",
+          priceDerivedRatio: true,
+          outputRatio: 3.14,
+          globalMin: 5,
+          globalStep: 1,
+          dzSupported: true,
+          dzMin: 320,
+          dzStep: 160,
+          dzTpmPerPtu: 1050,
+          regionalSupported: false,
+          tpmPerPtu: 1645,
+          latency: "99% > 50 TPS",
+          contextWindow: 200000,
+          maxInput: 200000,
+          maxOutput: 128000,
+          efforts: ["low", "medium", "high"],
+          defaultEffort: "medium",
+          supportsAllTurns: false,
+          defaultContextMode: "current_turn",
+          toolsNote: "NEW: Fireworks PTU with distinct Global (1,645 In TPM/PTU, min 5, step 1) vs. US Data Zone (1,050 In TPM/PTU, min 320, step 160) parameters; 3.14x output ratio."
+        },
+        {
+          id: "FW-GLM-5.3-Flash",
+          version: "2026",
+          provider: "Fireworks on Foundry",
+          series: "partner",
+          seriesLabel: "Fireworks on Foundry PTU · NEW",
+          isNew: true,
+          regime: "ratio",
+          priceDerivedRatio: true,
+          outputRatio: 4,
+          globalMin: 5,
+          globalStep: 1,
+          dzSupported: false,
+          regionalSupported: false,
+          tpmPerPtu: 20050,
+          latency: "99% > 50 TPS",
+          contextWindow: 200000,
+          maxInput: 200000,
+          maxOutput: 128000,
+          efforts: ["low", "medium", "high"],
+          defaultEffort: "medium",
+          supportsAllTurns: false,
+          defaultContextMode: "current_turn",
+          toolsNote: "NEW: High-efficiency Fireworks Global Provisioned PTU (20,050 Input TPM/PTU, min 5, step 1; Global only, 4x price-derived output ratio)."
+        },
+        {
+          id: "FW-Qwen3.8-27B",
+          version: "2026",
+          provider: "Fireworks on Foundry",
+          series: "partner",
+          seriesLabel: "Fireworks on Foundry PTU · NEW",
+          isNew: true,
+          regime: "ratio",
+          priceDerivedRatio: true,
+          outputRatio: 7,
+          globalMin: 50,
+          globalStep: 25,
+          dzSupported: true,
+          regionalSupported: false,
+          tpmPerPtu: 6300,
+          latency: "99% > 50 TPS",
+          contextWindow: 262144,
+          maxInput: 262144,
+          maxOutput: 131072,
+          efforts: ["low", "medium", "high"],
+          defaultEffort: "medium",
+          supportsAllTurns: false,
+          defaultContextMode: "current_turn",
+          toolsNote: "NEW: Fireworks on Microsoft Foundry Global & US Data Zone PTU (6,300 Input TPM/PTU, min 50, step 25; 7x price-derived output ratio)."
+        },
+        {
+          id: "FW-Qwen3.6-35B-A3B",
+          version: "2026",
+          provider: "Fireworks on Foundry",
+          series: "partner",
+          seriesLabel: "Fireworks on Foundry PTU",
+          regime: "ratio",
+          priceDerivedRatio: true,
+          outputRatio: 8,
+          globalMin: 90,
+          globalStep: 45,
+          dzSupported: true,
+          regionalSupported: false,
+          tpmPerPtu: 13778,
+          latency: "99% > 50 TPS",
+          contextWindow: 262144,
+          maxInput: 262144,
+          maxOutput: 131072,
+          efforts: ["low", "medium", "high"],
+          defaultEffort: "medium",
+          supportsAllTurns: false,
+          defaultContextMode: "current_turn",
+          toolsNote: "Fireworks MoE reasoning model on Global & US Data Zone PTU (13,778 Input TPM/PTU, min 90, step 45; 8x price-derived output ratio)."
+        },
+        {
+          id: "FW-Qwen3.5-397B-A17B",
+          version: "2026",
+          provider: "Fireworks on Foundry",
+          series: "partner",
+          seriesLabel: "Fireworks on Foundry PTU",
+          regime: "ratio",
+          priceDerivedRatio: true,
+          outputRatio: 6,
+          globalMin: 200,
+          globalStep: 100,
+          dzSupported: true,
+          regionalSupported: false,
+          tpmPerPtu: 2125,
+          latency: "99% > 50 TPS",
+          contextWindow: 256000,
+          maxInput: 256000,
+          maxOutput: 131072,
+          efforts: ["low", "medium", "high"],
+          defaultEffort: "medium",
+          supportsAllTurns: false,
+          defaultContextMode: "current_turn",
+          toolsNote: "Fireworks 397B MoE reasoning model on Global & US Data Zone PTU (2,125 Input TPM/PTU, min 200, step 100; 6x price-derived output ratio)."
+        },
+        {
+          id: "FW-GPT-OSS-120B",
+          version: "2026",
+          provider: "Fireworks on Foundry",
+          series: "partner",
+          seriesLabel: "Fireworks on Foundry PTU",
+          regime: "ratio",
+          priceDerivedRatio: true,
+          outputRatio: 4,
+          globalMin: 50,
+          globalStep: 25,
+          dzSupported: true,
+          regionalSupported: false,
+          tpmPerPtu: 10800,
+          latency: "99% > 50 TPS",
+          contextWindow: 128000,
+          maxInput: 128000,
+          maxOutput: 128000,
+          efforts: ["low", "medium", "high"],
+          defaultEffort: "medium",
+          supportsAllTurns: false,
+          defaultContextMode: "current_turn",
+          toolsNote: "Fireworks open-weights reasoning model on Global & US Data Zone PTU (10,800 Input TPM/PTU, min 50, step 25; 4x price-derived output ratio)."
+        },
+        {
+          id: "FW-Inkling",
+          version: "2026",
+          provider: "Fireworks on Foundry",
+          series: "partner",
+          seriesLabel: "Fireworks on Foundry PTU",
+          regime: "ratio",
+          priceDerivedRatio: true,
+          outputRatio: 6,
+          globalMin: 720,
+          globalStep: 360,
+          dzSupported: true,
+          regionalSupported: false,
+          tpmPerPtu: 2139,
+          latency: "99% > 50 TPS",
+          contextWindow: 256000,
+          maxInput: 256000,
+          maxOutput: 128000,
+          efforts: ["medium", "high"],
+          defaultEffort: "medium",
+          supportsAllTurns: false,
+          defaultContextMode: "current_turn",
+          toolsNote: "Fireworks on Microsoft Foundry Global & US Data Zone PTU (2,139 Input TPM/PTU, min 720, step 360; 6x price-derived output ratio)."
+        },
+        {
+          id: "FW-MiniMax-M3",
+          version: "2026",
+          provider: "Fireworks on Foundry",
+          series: "partner",
+          seriesLabel: "Fireworks on Foundry PTU · NEW",
+          isNew: true,
+          regime: "ratio",
+          priceDerivedRatio: true,
+          outputRatio: 4.5,
+          globalMin: 800,
+          globalStep: 400,
+          dzSupported: true,
+          regionalSupported: false,
+          tpmPerPtu: 2650,
+          latency: "99% > 50 TPS",
+          contextWindow: 300000,
+          maxInput: 300000,
+          maxOutput: 128000,
+          efforts: ["low", "medium", "high"],
+          defaultEffort: "medium",
+          supportsAllTurns: false,
+          defaultContextMode: "current_turn",
+          toolsNote: "NEW: Fireworks on Microsoft Foundry Global & US Data Zone PTU (2,650 Input TPM/PTU, min 800, step 400; 4.5x price-derived output ratio)."
+        },
+        {
+          id: "o3",
+          version: "2025-04-16",
+          series: "oseries",
+          seriesLabel: "O-Series Reasoning · Deprecated",
+          deprecated: "Deprecated (2026-11-19)",
+          replacement: "gpt-5.6-sol",
+          regime: "ratio",
+          outputRatio: 4,
+          globalMin: 15,
+          globalStep: 5,
+          regionalMin: 50,
+          regionalStep: 50,
+          tpmPerPtu: 3000,
+          latency: "99% > 80 TPS",
+          contextWindow: 200000,
+          maxInput: 200000,
+          maxOutput: 100000,
+          efforts: ["low", "medium", "high"],
+          defaultEffort: "medium",
+          supportsAllTurns: false,
+          defaultContextMode: "current_turn",
+          toolsNote: "Deprecated (2026-11-19; recommended replacement: gpt-5.6-sol). O-series model with 4x output-to-input ratio."
+        },
+        {
+          id: "o4-mini",
+          version: "2025-04-16",
+          series: "oseries",
+          seriesLabel: "O-Series Reasoning · Deprecated",
+          deprecated: "Deprecated (2026-11-19)",
+          replacement: "gpt-5.6-terra",
+          regime: "ratio",
+          outputRatio: 4,
+          globalMin: 15,
+          globalStep: 5,
+          regionalMin: 25,
+          regionalStep: 25,
+          tpmPerPtu: 5400,
+          latency: "99% > 90 TPS",
+          contextWindow: 200000,
+          maxInput: 200000,
+          maxOutput: 100000,
+          efforts: ["low", "medium", "high"],
+          defaultEffort: "medium",
+          supportsAllTurns: false,
+          defaultContextMode: "current_turn",
+          toolsNote: "Deprecated (2026-11-19; recommended replacement: gpt-5.6-terra). Fast O-series reasoning model (5,400 Input TPM/PTU, 4x output ratio)."
+        },
+        {
+          id: "o3-mini",
+          version: "2025-01-31",
+          series: "oseries",
+          seriesLabel: "O-Series Reasoning · Deprecated",
+          deprecated: "Deprecated (2026-11-19)",
+          replacement: "gpt-5.6-terra",
+          regime: "ratio",
+          outputRatio: 4,
+          globalMin: 15,
+          globalStep: 5,
+          regionalMin: 25,
+          regionalStep: 25,
+          tpmPerPtu: 2500,
+          latency: "99% > 66 TPS",
+          contextWindow: 200000,
+          maxInput: 200000,
+          maxOutput: 100000,
+          efforts: ["low", "medium", "high"],
+          defaultEffort: "medium",
+          supportsAllTurns: false,
+          defaultContextMode: "current_turn",
+          toolsNote: "Deprecated (2026-11-19; recommended replacement: gpt-5.6-terra). Previous-generation text-only O-series reasoning model."
+        },
+        {
+          id: "o1",
+          version: "2024-12-17",
+          series: "oseries",
+          seriesLabel: "O-Series Reasoning · Deprecated",
+          deprecated: "Deprecated (2026-11-19)",
+          replacement: "gpt-5.6-sol",
+          regime: "ratio",
+          outputRatio: 4,
+          globalMin: 15,
+          globalStep: 5,
+          regionalMin: 25,
+          regionalStep: 50,
+          tpmPerPtu: 230,
+          latency: "99% > 25 TPS",
+          contextWindow: 200000,
+          maxInput: 200000,
+          maxOutput: 100000,
+          efforts: ["low", "medium", "high"],
+          defaultEffort: "medium",
+          supportsAllTurns: false,
+          defaultContextMode: "current_turn",
+          toolsNote: "Deprecated (2026-11-19; recommended replacement: gpt-5.6-sol). Previous-generation o1 model (230 Input TPM/PTU; Regional min 25, step 50)."
+        }
+      ];
+
+      const SKU_META = {
+        global: { label: "Global Provisioned", cli: "GlobalProvisionedManaged" },
+        datazone: { label: "Data Zone Provisioned", cli: "DataZoneProvisionedManaged" },
+        regional: { label: "Regional Provisioned", cli: "ProvisionedManaged" }
+      };
+
+      const state = {
+        seriesFilter: "all",
+        modelId: "gpt-6.2-sol",
+        sku: "global",
+        directGpt6Mode: false,
+        activeEffort: "medium",
+        portfolio: []
+      };
+
+      // DOM helpers
+      const $ = (id) => document.getElementById(id);
+      const fmtInt = (n) => Math.round(n).toLocaleString("en-US");
+      const fmtDec = (n, d = 2) =>
+        Number(n).toLocaleString("en-US", {
+          minimumFractionDigits: d,
+          maximumFractionDigits: d
+        });
+
+      function showToast(msg) {
+        const el = $("toastBanner");
+        el.textContent = msg;
+        el.classList.add("show");
+        clearTimeout(showToast._timer);
+        showToast._timer = setTimeout(() => el.classList.remove("show"), 2600);
+      }
+
+      function getModel(id) {
+        return MODELS.find((m) => m.id === id) || MODELS[0];
+      }
+
+      // Round Raw PTUs to deployable increment per Microsoft Learn
+      function roundDeployablePtu(rawPtu, minPtu, stepPtu) {
+        if (rawPtu <= 0) return minPtu;
+        if (rawPtu <= minPtu) return minPtu;
+        return Math.max(minPtu, Math.ceil(rawPtu / stepPtu) * stepPtu);
+      }
+
+      function ensureValidSkuForModel(m) {
+        const unsupportedRegional = state.sku === "regional" && m.regionalSupported === false;
+        const unsupportedDz = state.sku === "datazone" && m.dzSupported === false;
+        if (unsupportedRegional || unsupportedDz) {
+          const prevLabel = SKU_META[state.sku].label;
+          state.sku = "global";
+          document.querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.sku === "global"));
+          showToast(`${m.id} does not support ${prevLabel}; switched to Global Provisioned`);
+        }
+      }
+
+      function populateModelSelect() {
+        const select = $("modelSelect");
+        const prev = state.modelId;
+        select.replaceChildren();
+
+        const groups = [
+          { key: "gpt6", label: "GPT-6 Reasoning (Normalized Token Sizing)" },
+          { key: "gpt5", label: "GPT-5 Reasoning (Output-to-Input Ratio Sizing)" },
+          { key: "partner", label: "Foundry Partner Reasoning (DeepSeek / Fireworks PTU)" },
+          { key: "oseries", label: "O-Series Reasoning · Deprecated (Output-to-Input Ratio)" }
+        ];
+
+        groups.forEach((g) => {
+          if (state.seriesFilter !== "all" && state.seriesFilter !== g.key) return;
+          const optgroup = document.createElement("optgroup");
+          optgroup.label = g.label;
+          MODELS.filter((m) => m.series === g.key).forEach((m) => {
+            const opt = document.createElement("option");
+            opt.value = m.id;
+            let weightText = "";
+            if (m.tpmPerPtu === null) {
+              weightText =
+                m.regime === "normalized"
+                  ? "Pending Learn PTU · Norm Weights"
+                  : `Portal PTU Sizing · ${m.outputRatio}x Out`;
+            } else if (m.regime === "normalized") {
+              weightText = `${fmtInt(m.tpmPerPtu)} Norm TPM/PTU`;
+            } else if (m.dzTpmPerPtu) {
+              weightText = `${fmtInt(m.tpmPerPtu)} Global / ${fmtInt(m.dzTpmPerPtu)} DZ In TPM/PTU · ${m.outputRatio}x Out`;
+            } else {
+              weightText = `${fmtInt(m.tpmPerPtu)} In TPM/PTU · ${m.outputRatio}x Out`;
+            }
+            const tag = m.isNew ? " [NEW]" : m.deprecated ? " [Deprecated]" : "";
+            opt.textContent = `${m.id}${tag} (${weightText})`;
+            optgroup.appendChild(opt);
+          });
+          select.appendChild(optgroup);
+        });
+
+        const available = Array.from(select.options).map((o) => o.value);
+        if (available.includes(prev)) {
+          select.value = prev;
+        } else if (available.length > 0) {
+          state.modelId = available[0];
+          select.value = state.modelId;
+        }
+      }
+
+      function readInputs() {
+        const rpm = Math.max(0, Number($("rpmInput").value) || 0);
+        const basePrompt = Math.max(0, Number($("promptInput").value) || 0);
+        const visibleOut = Math.max(0, Number($("visibleOutInput").value) || 0);
+        const reasoningTokens = Math.max(0, Number($("reasoningTokensInput").value) || 0);
+        const ratioCachePct = Math.min(100, Math.max(0, Number($("ratioCacheInput").value) || 0));
+        const longContextPct = Math.min(100, Math.max(0, Number($("longContextShareInput").value) || 0));
+        const gpt6CacheReadPct = Math.min(100, Math.max(0, Number($("gpt6CacheReadInput").value) || 0));
+        const gpt6W30Pct = Math.min(100, Math.max(0, Number($("gpt6Write30mInput").value) || 0));
+        const gpt6W12Pct = Math.min(100, Math.max(0, Number($("gpt6Write12hInput").value) || 0));
+        const contextMode = $("reasoningContextSelect").value;
+        const avgTurns = Math.max(1, Math.min(30, Number($("avgTurnsInput").value) || 1));
+
+        return {
+          scenarioName: $("scenarioNameInput").value.trim() || "Untitled Workload",
+          rpm,
+          basePrompt,
+          visibleOut,
+          reasoningTokens,
+          ratioCachePct,
+          longContextPct,
+          gpt6CacheReadPct,
+          gpt6W30Pct,
+          gpt6W12Pct,
+          contextMode,
+          avgTurns
+        };
+      }
+
+      // Compute PTU sizing for any target model given current inputs
+      function calculateForModel(model, inp, forceGuided = false) {
+        const useDirect = !forceGuided && state.directGpt6Mode && model.regime === "normalized";
+
+        const customOverrideVal =
+          !forceGuided && Number($("customTpmPerPtuInput").value) > 0
+            ? Number($("customTpmPerPtuInput").value)
+            : null;
+        const effectiveTpmPerPtu =
+          model.ptuStatus === "pending_learn"
+            ? customOverrideVal
+            : state.sku === "datazone" && model.dzTpmPerPtu
+            ? model.dzTpmPerPtu
+            : model.tpmPerPtu;
+        const isCustomTpm = model.ptuStatus === "pending_learn" && customOverrideVal !== null;
+
+        // Multi-turn carryover calculation when model supports all_turns and turn depth > 1
+        const carryoverActive =
+          model.supportsAllTurns && inp.contextMode === "all_turns" && inp.avgTurns > 1 && !useDirect;
+        const carryoverTokensPerCall = carryoverActive
+          ? Math.round(((inp.avgTurns - 1) / 2) * inp.reasoningTokens)
+          : 0;
+
+        const effectivePromptPerCall = inp.basePrompt + carryoverTokensPerCall;
+        const totalOutPerCall = inp.visibleOut + inp.reasoningTokens;
+
+        let normTpm = 0;
+        let normInputPart = 0;
+        let normCachePart = 0;
+        let normVisiblePart = 0;
+        let normReasoningPart = 0;
+        let rawInTpm = 0;
+        let rawOutTpm = 0;
+        let steps = [];
+        let cacheOverflow = false;
+
+        if (model.regime === "ratio") {
+          rawInTpm = inp.rpm * effectivePromptPerCall;
+          const cacheRate = inp.ratioCachePct / 100;
+          const effectiveInTpm = rawInTpm * (1 - cacheRate);
+          const visOutTpm = inp.rpm * inp.visibleOut;
+          const reasOutTpm = inp.rpm * inp.reasoningTokens;
+          rawOutTpm = visOutTpm + reasOutTpm;
+
+          normInputPart = effectiveInTpm;
+          normCachePart = 0;
+          normVisiblePart = model.outputRatio * visOutTpm;
+          normReasoningPart = model.outputRatio * reasOutTpm;
+          normTpm = normInputPart + normVisiblePart + normReasoningPart;
+
+          steps = [
+            {
+              expr: `Input TPM = ${fmtInt(inp.rpm)} RPM × ${fmtInt(effectivePromptPerCall)} prompt tokens`,
+              val: `${fmtInt(rawInTpm)} TPM`
+            },
+            {
+              expr: `Effective Input TPM = ${fmtInt(rawInTpm)} × (1 − ${(cacheRate * 100).toFixed(0)}% cache)`,
+              val: `${fmtInt(effectiveInTpm)} TPM`
+            },
+            {
+              expr: `Output TPM = ${fmtInt(inp.rpm)} RPM × (${fmtInt(inp.visibleOut)} visible + ${fmtInt(inp.reasoningTokens)} reasoning)`,
+              val: `${fmtInt(rawOutTpm)} TPM`
+            },
+            {
+              expr: `Normalized TPM = ${fmtInt(effectiveInTpm)} + (${model.outputRatio} × ${fmtInt(rawOutTpm)})`,
+              val: `${fmtInt(normTpm)} Norm TPM`
+            },
+            effectiveTpmPerPtu !== null
+              ? {
+                  expr: `Raw PTUs = ${fmtInt(normTpm)} ÷ ${fmtInt(effectiveTpmPerPtu)} Input TPM/PTU${isCustomTpm ? " (override)" : ""}`,
+                  val: `${fmtDec(normTpm / effectiveTpmPerPtu)} PTUs`
+                }
+              : {
+                  expr: "Raw PTUs (Pending published Learn TPM/PTU — enter portal override in Card 1)",
+                  val: "Pending"
+                }
+          ];
+        } else {
+          const wp = WEIGHT_PROFILES[model.weightProfile];
+          if (useDirect) {
+            const sIn = Math.max(0, Number($("dirShortIn").value) || 0);
+            const sCa = Math.max(0, Number($("dirShortCache").value) || 0);
+            const sW30 = Math.max(0, Number($("dirShortW30").value) || 0);
+            const sW12 = Math.max(0, Number($("dirShortW12").value) || 0);
+            const sOut = Math.max(0, Number($("dirShortOut").value) || 0);
+            const lIn = Math.max(0, Number($("dirLongIn").value) || 0);
+            const lCa = Math.max(0, Number($("dirLongCache").value) || 0);
+            const lW30 = Math.max(0, Number($("dirLongW30").value) || 0);
+            const lW12 = Math.max(0, Number($("dirLongW12").value) || 0);
+            const lOut = Math.max(0, Number($("dirLongOut").value) || 0);
+
+            rawInTpm = sIn + sCa + sW30 + sW12 + lIn + lCa + lW30 + lW12;
+            rawOutTpm = sOut + lOut;
+
+            normInputPart = sIn * wp.shortIn + lIn * wp.longIn;
+            normCachePart =
+              sCa * wp.shortCached +
+              sW30 * wp.shortW30 +
+              sW12 * wp.shortW12 +
+              lCa * wp.longCached +
+              lW30 * wp.longW30 +
+              lW12 * wp.longW12;
+
+            const reasRatio = totalOutPerCall > 0 ? inp.reasoningTokens / totalOutPerCall : 0.5;
+            const totalOutWeighted = sOut * wp.shortOut + lOut * wp.longOut;
+            normReasoningPart = totalOutWeighted * reasRatio;
+            normVisiblePart = totalOutWeighted * (1 - reasRatio);
+            normTpm = normInputPart + normCachePart + totalOutWeighted;
+
+            steps = [
+              {
+                expr: `Uncached Input Normalized = (${fmtInt(sIn)}×${wp.shortIn}) + (${fmtInt(lIn)}×${wp.longIn})`,
+                val: `${fmtInt(normInputPart)} Norm TPM`
+              },
+              {
+                expr: `Cache Read & Write Normalized (Short + Long)`,
+                val: `${fmtInt(normCachePart)} Norm TPM`
+              },
+              {
+                expr: `Output + Reasoning Normalized = (${fmtInt(sOut)}×${wp.shortOut}) + (${fmtInt(lOut)}×${wp.longOut})`,
+                val: `${fmtInt(totalOutWeighted)} Norm TPM`
+              },
+              {
+                expr: `Total Normalized TPM`,
+                val: `${fmtInt(normTpm)} Norm TPM`
+              },
+              effectiveTpmPerPtu !== null
+                ? {
+                    expr: `Raw PTUs = ${fmtInt(normTpm)} ÷ ${fmtInt(effectiveTpmPerPtu)} Norm TPM/PTU${isCustomTpm ? " (override)" : ""}`,
+                    val: `${fmtDec(normTpm / effectiveTpmPerPtu)} PTUs`
+                  }
+                : {
+                    expr: "Raw PTUs (Pending published Learn TPM/PTU — enter portal override in Card 1)",
+                    val: "Pending"
+                  }
+            ];
+          } else {
+            rawInTpm = inp.rpm * effectivePromptPerCall;
+            const visOutTpm = inp.rpm * inp.visibleOut;
+            const reasOutTpm = inp.rpm * inp.reasoningTokens;
+            rawOutTpm = visOutTpm + reasOutTpm;
+
+            const longFrac = inp.longContextPct / 100;
+            const shortFrac = 1 - longFrac;
+
+            const sumAlloc = inp.gpt6CacheReadPct + inp.gpt6W30Pct + inp.gpt6W12Pct;
+            cacheOverflow = sumAlloc > 100;
+            const scale = cacheOverflow ? 100 / sumAlloc : 1;
+            const cReadFrac = (inp.gpt6CacheReadPct * scale) / 100;
+            const w30Frac = (inp.gpt6W30Pct * scale) / 100;
+            const w12Frac = (inp.gpt6W12Pct * scale) / 100;
+            const uncachedFrac = Math.max(0, 1 - cReadFrac - w30Frac - w12Frac);
+
+            const effInWeight = shortFrac * wp.shortIn + longFrac * wp.longIn;
+            const effCacheReadWeight = shortFrac * wp.shortCached + longFrac * wp.longCached;
+            const effW30Weight = shortFrac * wp.shortW30 + longFrac * wp.longW30;
+            const effW12Weight = shortFrac * wp.shortW12 + longFrac * wp.longW12;
+            const effOutWeight = shortFrac * wp.shortOut + longFrac * wp.longOut;
+
+            normInputPart = rawInTpm * uncachedFrac * effInWeight;
+            const normCacheRead = rawInTpm * cReadFrac * effCacheReadWeight;
+            const normCacheW30 = rawInTpm * w30Frac * effW30Weight;
+            const normCacheW12 = rawInTpm * w12Frac * effW12Weight;
+            normCachePart = normCacheRead + normCacheW30 + normCacheW12;
+
+            normVisiblePart = visOutTpm * effOutWeight;
+            normReasoningPart = reasOutTpm * effOutWeight;
+            normTpm = normInputPart + normCachePart + normVisiblePart + normReasoningPart;
+
+            steps = [
+              {
+                expr: `Uncached Input = ${fmtInt(rawInTpm * uncachedFrac)} TPM × ${effInWeight.toFixed(2)}w`,
+                val: `${fmtInt(normInputPart)} Norm TPM`
+              },
+              {
+                expr: `Cached Read & Writes = (${fmtInt(rawInTpm * cReadFrac)}×${effCacheReadWeight.toFixed(2)}w) + (${fmtInt(rawInTpm * w30Frac)}×${effW30Weight.toFixed(2)}w) + (${fmtInt(rawInTpm * w12Frac)}×${effW12Weight.toFixed(2)}w)`,
+                val: `${fmtInt(normCachePart)} Norm TPM`
+              },
+              {
+                expr: `Visible Output = ${fmtInt(visOutTpm)} TPM × ${effOutWeight.toFixed(2)}w`,
+                val: `${fmtInt(normVisiblePart)} Norm TPM`
+              },
+              {
+                expr: `Hidden Reasoning = ${fmtInt(reasOutTpm)} TPM × ${effOutWeight.toFixed(2)}w`,
+                val: `${fmtInt(normReasoningPart)} Norm TPM`
+              },
+              effectiveTpmPerPtu !== null
+                ? {
+                    expr: `Raw PTUs = ${fmtInt(normTpm)} Norm TPM ÷ ${fmtInt(effectiveTpmPerPtu)} Norm TPM/PTU${isCustomTpm ? " (override)" : ""}`,
+                    val: `${fmtDec(normTpm / effectiveTpmPerPtu)} PTUs`
+                  }
+                : {
+                    expr: "Raw PTUs (Pending published Learn TPM/PTU — enter portal override in Card 1)",
+                    val: "Pending"
+                  }
+            ];
+          }
+        }
+
+        const dzSupported = model.dzSupported !== false;
+        const regionalSupported = model.regionalSupported !== false;
+        const skuSupported =
+          state.sku === "regional"
+            ? regionalSupported
+            : state.sku === "datazone"
+            ? dzSupported
+            : true;
+
+        const globalTpmPerPtu =
+          model.ptuStatus === "pending_learn" ? effectiveTpmPerPtu : model.tpmPerPtu;
+        const dzTpmPerPtu =
+          model.ptuStatus === "pending_learn"
+            ? effectiveTpmPerPtu
+            : model.dzTpmPerPtu || model.tpmPerPtu;
+        const dzMin = model.dzMin || model.globalMin;
+        const dzStep = model.dzStep || model.globalStep;
+
+        const rawPtu =
+          skuSupported && effectiveTpmPerPtu !== null ? normTpm / effectiveTpmPerPtu : null;
+        const globalPtu =
+          globalTpmPerPtu !== null
+            ? roundDeployablePtu(normTpm / globalTpmPerPtu, model.globalMin, model.globalStep)
+            : null;
+        const datazonePtu =
+          dzSupported && dzTpmPerPtu !== null
+            ? roundDeployablePtu(normTpm / dzTpmPerPtu, dzMin, dzStep)
+            : null;
+        const regionalPtu =
+          regionalSupported && globalTpmPerPtu !== null
+            ? roundDeployablePtu(normTpm / globalTpmPerPtu, model.regionalMin, model.regionalStep)
+            : null;
+
+        const deployPtu = !skuSupported
+          ? null
+          : state.sku === "regional"
+          ? regionalPtu
+          : state.sku === "datazone"
+          ? datazonePtu
+          : globalPtu;
+
+        const minPtu = !skuSupported
+          ? null
+          : state.sku === "regional"
+          ? model.regionalMin
+          : state.sku === "datazone"
+          ? dzMin
+          : model.globalMin;
+
+        const stepPtu = !skuSupported
+          ? null
+          : state.sku === "regional"
+          ? model.regionalStep
+          : state.sku === "datazone"
+          ? dzStep
+          : model.globalStep;
+
+        return {
+          model,
+          effectiveTpmPerPtu,
+          isCustomTpm,
+          skuSupported,
+          dzSupported,
+          regionalSupported,
+          effectivePromptPerCall,
+          carryoverTokensPerCall,
+          totalOutPerCall,
+          rawInTpm,
+          rawOutTpm,
+          normTpm,
+          normInputPart,
+          normCachePart,
+          normVisiblePart,
+          normReasoningPart,
+          rawPtu,
+          deployPtu,
+          globalPtu,
+          datazonePtu,
+          regionalPtu,
+          minPtu,
+          stepPtu,
+          steps,
+          cacheOverflow
+        };
+      }
+
+      function render() {
+        const model = getModel(state.modelId);
+        const inp = readInputs();
+        const res = calculateForModel(model, inp);
+
+        // Model badges, custom override box & SKU availability
+        $("modelVersionHint").textContent = `Version ${model.version}`;
+        $("regimeBadge").textContent =
+          model.regime === "normalized" ? "GPT-6+ Normalized Tokens" : `${model.outputRatio}x Output-to-Input Ratio`;
+        $("modelMetaNote").textContent = `${model.seriesLabel} · Context ${fmtInt(model.contextWindow)} tokens · ${model.toolsNote}`;
+        $("customTpmBox").classList.toggle("hidden", model.ptuStatus !== "pending_learn");
+        $("cliSkuHint").textContent = SKU_META[state.sku].cli;
+        $("maxInputHint").textContent = `Max ${fmtInt(model.maxInput)}`;
+        $("maxOutputHint").textContent = `Max ${fmtInt(model.maxOutput)} total out`;
+
+        document.querySelectorAll(".seg-btn").forEach((b) => {
+          const s = b.dataset.sku;
+          const sup =
+            s === "regional" ? model.regionalSupported !== false : s === "datazone" ? model.dzSupported !== false : true;
+          b.disabled = !sup;
+          b.classList.toggle("active", s === state.sku);
+        });
+
+        // Toggle GPT-6 vs Ratio cache UI
+        const isNorm = model.regime === "normalized";
+        $("btnToggleDirectGpt6").classList.toggle("hidden", !isNorm);
+        $("btnToggleDirectGpt6").textContent = state.directGpt6Mode
+          ? "Direct TPM Mode: On"
+          : "Direct TPM Mode: Off";
+
+        $("standardTrafficInputs").classList.toggle("hidden", isNorm && state.directGpt6Mode);
+        $("directGpt6Inputs").classList.toggle("hidden", !(isNorm && state.directGpt6Mode));
+        $("ratioCacheBox").classList.toggle("hidden", isNorm);
+        $("gpt6CacheBox").classList.toggle("hidden", !isNorm);
+
+        if (isNorm) {
+          const wp = WEIGHT_PROFILES[model.weightProfile];
+          const isMixedLong = inp.longContextPct > 0;
+          $("wCacheReadHint").textContent = isMixedLong
+            ? `${wp.shortCached}x / ${wp.longCached}x`
+            : `${wp.shortCached}x`;
+          $("wWrite30mHint").textContent = isMixedLong ? `${wp.shortW30}x / ${wp.longW30}x` : `${wp.shortW30}x`;
+          $("wWrite12hHint").textContent = isMixedLong ? `${wp.shortW12}x / ${wp.longW12}x` : `${wp.shortW12}x`;
+          $("wUncachedHint").textContent = isMixedLong ? `${wp.shortIn}x / ${wp.longIn}x` : `${wp.shortIn}x`;
+
+          const sumAlloc = inp.gpt6CacheReadPct + inp.gpt6W30Pct + inp.gpt6W12Pct;
+          const uncachedPct = Math.max(0, 100 - sumAlloc);
+          $("gpt6UncachedDisplay").value =
+            sumAlloc > 100 ? `0% (Scaled from ${sumAlloc}%)` : `${uncachedPct.toFixed(0)}%`;
+          $("dirShortCache").previousElementSibling.textContent = `Short Cached TPM (${wp.shortCached}x)`;
+          $("dirLongCache").previousElementSibling.textContent = `Long Cached TPM (${wp.longCached}x)`;
+
+          const effOutW =
+            (1 - inp.longContextPct / 100) * wp.shortOut + (inp.longContextPct / 100) * wp.longOut;
+          $("outputWeightBadge").textContent = `${effOutW.toFixed(2).replace(/\.00$/, ".0")}x Norm Weight`;
+        } else {
+          $("outputWeightBadge").textContent = `${model.outputRatio}x Input Equivalent`;
+        }
+
+        // Effort buttons availability
+        document.querySelectorAll(".effort-btn").forEach((btn) => {
+          const eff = btn.dataset.effort;
+          const supported = model.efforts.includes(eff);
+          btn.disabled = !supported;
+          btn.classList.toggle("active", supported && state.activeEffort === eff);
+        });
+
+        // Multi-turn box
+        $("multiTurnBox").classList.toggle("hidden", !model.supportsAllTurns);
+        if (model.supportsAllTurns) {
+          $("contextModeDefaultHint").textContent = `Model default: ${model.defaultContextMode}`;
+          $("carryoverTokensSpan").textContent = fmtInt(res.carryoverTokensPerCall);
+        }
+
+        // Hero KPIs
+        $("resultSubtitle").textContent = `${model.id} (${model.version}) · ${SKU_META[state.sku].label}`;
+        $("latencyBadge").textContent = `SLA: ${model.latency}`;
+
+        if (!res.skuSupported) {
+          $("kpiDeployPtu").textContent = "N/A";
+          $("kpiIncrementMeta").textContent = "SKU unavailable · Use Global";
+          $("kpiRawPtu").textContent = "N/A";
+          $("kpiUtilMeta").textContent = "Select supported SKU";
+        } else if (res.deployPtu === null) {
+          $("kpiDeployPtu").textContent = "Pending";
+          const fallbackMin = state.sku === "regional" ? model.regionalMin : model.dzMin && state.sku === "datazone" ? model.dzMin : model.globalMin;
+          const fallbackStep = state.sku === "regional" ? model.regionalStep : model.dzStep && state.sku === "datazone" ? model.dzStep : model.globalStep;
+          $("kpiIncrementMeta").textContent = `Min ${fallbackMin} · Step +${fallbackStep} PTU`;
+          $("kpiRawPtu").textContent = "—";
+          $("kpiUtilMeta").textContent = "Enter portal TPM/PTU in Card 1";
+        } else {
+          $("kpiDeployPtu").textContent = fmtInt(res.deployPtu);
+          $("kpiIncrementMeta").textContent = `Min ${res.minPtu} · Step +${res.stepPtu} PTU`;
+          $("kpiRawPtu").textContent = fmtDec(res.rawPtu);
+          const utilPct = res.deployPtu > 0 ? (res.rawPtu / res.deployPtu) * 100 : 0;
+          $("kpiUtilMeta").textContent = `${fmtDec(utilPct, 1)}% peak utilization`;
+        }
+
+        $("kpiNormTpm").textContent = fmtInt(res.normTpm);
+        if (res.effectiveTpmPerPtu !== null) {
+          $("kpiPerPtuMeta").textContent =
+            (model.regime === "normalized"
+              ? `${fmtInt(res.effectiveTpmPerPtu)} Norm TPM / PTU`
+              : `${fmtInt(res.effectiveTpmPerPtu)} Input TPM / PTU`) +
+            (res.isCustomTpm ? " (override)" : "");
+        } else {
+          $("kpiPerPtuMeta").textContent = "Pending Learn TPM / PTU";
+        }
+
+        const reasSharePct = res.normTpm > 0 ? (res.normReasoningPart / res.normTpm) * 100 : 0;
+        $("kpiReasoningShare").textContent = `${fmtDec(reasSharePct, 1)}%`;
+        $("kpiTotalOutMeta").textContent = `${fmtInt(res.totalOutPerCall)} total out tok/call`;
+
+        // SKU Comparison Cards
+        $("skuGlobalPtu").textContent = res.globalPtu !== null ? `${fmtInt(res.globalPtu)} PTU` : "Pending";
+        $("skuGlobalRule").textContent = `Min ${model.globalMin} · Step ${model.globalStep}`;
+
+        if (model.dzSupported === false) {
+          $("skuDzPtu").textContent = "N/A";
+          $("skuDzRule").textContent = "Not available (Global only)";
+        } else {
+          const dzMin = model.dzMin || model.globalMin;
+          const dzStep = model.dzStep || model.globalStep;
+          $("skuDzPtu").textContent = res.datazonePtu !== null ? `${fmtInt(res.datazonePtu)} PTU` : "Pending";
+          $("skuDzRule").textContent = model.dzTpmPerPtu
+            ? `Min ${dzMin} · Step ${dzStep} (${fmtInt(model.dzTpmPerPtu)} TPM/PTU)`
+            : `Min ${dzMin} · Step ${dzStep}`;
+        }
+
+        if (model.regionalSupported === false) {
+          $("skuRegionalPtu").textContent = "N/A";
+          $("skuRegionalRule").textContent = "Not available on Partner PTU";
+        } else {
+          $("skuRegionalPtu").textContent = res.regionalPtu !== null ? `${fmtInt(res.regionalPtu)} PTU` : "Pending";
+          $("skuRegionalRule").textContent = `Min ${model.regionalMin} · Step ${model.regionalStep}`;
+        }
+
+        document.querySelectorAll(".sku-box").forEach((box) => {
+          const cardSku = box.dataset.skuCard;
+          const sup =
+            cardSku === "regional"
+              ? model.regionalSupported !== false
+              : cardSku === "datazone"
+              ? model.dzSupported !== false
+              : true;
+          box.classList.toggle("disabled", !sup);
+          box.classList.toggle("selected", cardSku === state.sku);
+        });
+
+        // Share bar
+        const denom = res.normTpm > 0 ? res.normTpm : 1;
+        const pIn = (res.normInputPart / denom) * 100;
+        const pCa = (res.normCachePart / denom) * 100;
+        const pVi = (res.normVisiblePart / denom) * 100;
+        const pRe = (res.normReasoningPart / denom) * 100;
+
+        $("segInput").style.width = `${pIn}%`;
+        $("segCache").style.width = `${pCa}%`;
+        $("segVisible").style.width = `${pVi}%`;
+        $("segReasoning").style.width = `${pRe}%`;
+
+        $("legInputPct").textContent = `${pIn.toFixed(1)}%`;
+        $("legCachePct").textContent = `${pCa.toFixed(1)}%`;
+        $("legVisiblePct").textContent = `${pVi.toFixed(1)}%`;
+        $("legReasoningPct").textContent = `${pRe.toFixed(1)}%`;
+        $("rawTpmSummaryHint").textContent = `Raw Traffic: ${fmtInt(res.rawInTpm)} in TPM · ${fmtInt(res.rawOutTpm)} out TPM`;
+
+        // Step-by-step formula container
+        $("formulaMethodTag").textContent =
+          model.regime === "normalized"
+            ? WEIGHT_PROFILES[model.weightProfile].label
+            : `Output-to-Input Ratio (${model.outputRatio}x)`;
+
+        const stepsContainer = $("formulaStepsContainer");
+        stepsContainer.replaceChildren();
+        res.steps.forEach((s) => {
+          const row = document.createElement("div");
+          row.className = "formula-line";
+          const expr = document.createElement("span");
+          expr.className = "formula-expr";
+          expr.textContent = s.expr;
+          const val = document.createElement("span");
+          val.className = "formula-val";
+          val.textContent = s.val;
+          row.appendChild(expr);
+          row.appendChild(val);
+          stepsContainer.appendChild(row);
+        });
+        const finalRow = document.createElement("div");
+        finalRow.className = "formula-line";
+        const finalExpr = document.createElement("span");
+        finalExpr.className = "formula-expr";
+        const finalVal = document.createElement("span");
+        finalVal.className = "formula-val";
+        if (!res.skuSupported) {
+          finalExpr.textContent = `Deployable PTUs (${SKU_META[state.sku].label})`;
+          finalVal.textContent = "N/A (Use Global)";
+        } else if (res.deployPtu === null) {
+          finalExpr.textContent = `Deployable PTUs (${SKU_META[state.sku].label}: min ${res.minPtu}, step ${res.stepPtu})`;
+          finalVal.textContent = "Pending";
+        } else {
+          finalExpr.textContent = `Deployable PTUs (${SKU_META[state.sku].label}: min ${res.minPtu}, step ${res.stepPtu})`;
+          finalVal.textContent = `${fmtInt(res.deployPtu)} PTUs`;
+        }
+        finalRow.appendChild(finalExpr);
+        finalRow.appendChild(finalVal);
+        stepsContainer.appendChild(finalRow);
+
+        // Sensitivity Matrix
+        const sensLevels = [
+          { label: "No reasoning (none)", tok: 0 },
+          { label: "Light reasoning (low)", tok: 400 },
+          { label: "Balanced reasoning (medium)", tok: 1200 },
+          { label: "Deep reasoning (high)", tok: 4000 },
+          { label: "Extended agentic (xhigh)", tok: 10000 }
+        ];
+        const sensBody = $("sensitivityTableBody");
+        sensBody.replaceChildren();
+        sensLevels.forEach((lvl) => {
+          const simInp = { ...inp, reasoningTokens: lvl.tok };
+          const sim = calculateForModel(model, simInp);
+          const tr = document.createElement("tr");
+          tr.className = "clickable-row" + (inp.reasoningTokens === lvl.tok ? " selected-row" : "");
+          tr.addEventListener("click", () => {
+            $("reasoningTokensInput").value = lvl.tok;
+            $("reasoningSlider").value = Math.min(32000, lvl.tok);
+            state.activeEffort = "";
+            render();
+          });
+
+          const cells = [
+            { text: lvl.label, cls: "" },
+            { text: fmtInt(lvl.tok), cls: "num" },
+            { text: fmtInt(inp.visibleOut + lvl.tok), cls: "num" },
+            { text: fmtInt(sim.normTpm), cls: "num" },
+            { text: sim.rawPtu !== null ? fmtDec(sim.rawPtu) : "—", cls: "num" },
+            {
+              text: !sim.skuSupported
+                ? "N/A"
+                : sim.deployPtu !== null
+                ? `${fmtInt(sim.deployPtu)} PTU`
+                : "Pending",
+              cls: "num"
+            }
+          ];
+          cells.forEach((c) => {
+            const td = document.createElement("td");
+            if (c.cls) td.className = c.cls;
+            td.textContent = c.text;
+            tr.appendChild(td);
+          });
+          sensBody.appendChild(tr);
+        });
+
+        // Automated Guardrails
+        const advContainer = $("advisoriesContainer");
+        advContainer.replaceChildren();
+        const advisories = [];
+
+        if (model.deprecated) {
+          advisories.push({
+            level: "warn",
+            title: `${model.deprecated}:`,
+            body: `${model.id} is deprecated on Azure OpenAI. Microsoft Learn recommends migrating workloads to ${model.replacement} while maintaining published PTU sizing for existing deployments. `,
+            linkText: "Model retirement schedule",
+            linkHref: "https://learn.microsoft.com/en-us/azure/foundry/openai/concepts/model-retirement-schedule"
+          });
+        }
+        if (model.ptuStatus === "pending_learn") {
+          advisories.push({
+            level: res.isCustomTpm ? "info" : "warn",
+            title: res.isCustomTpm ? "Custom TPM/PTU Override Active:" : "PTU Table Pending on Microsoft Learn:",
+            body: res.isCustomTpm
+              ? `Simulating PTU counts for ${model.id} using custom override (${fmtInt(res.effectiveTpmPerPtu)} TPM/PTU). Verify against the live Foundry portal capacity calculator before purchasing Reservations. `
+              : `As of Dec 2026, Microsoft Learn has not published a static TPM/PTU row for ${model.id}. Normalized TPM is computed cleanly above; enter a Foundry portal TPM/PTU value in Card 1 to simulate PTUs. `,
+            linkText: "PTU sizing guide",
+            linkHref: "https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/provisioned-throughput-sizing"
+          });
+        }
+        if (model.supportsPersistentReasoning) {
+          advisories.push({
+            level: "warn",
+            title: "Experimental 24h Persistent Reasoning (gpt-6.3-astra):",
+            body: "Responses API reasoning.experimental.persistent.deadline (up to 24h with hosted clock tool) is mutually exclusive with reasoning.effort and can multiply output tokens per call significantly—benchmark before sizing."
+          });
+        }
+        if (model.supportsProMode) {
+          advisories.push({
+            level: "info",
+            title: "Extended Multi-Pass Reasoning (reasoning.mode = \"pro\"):",
+            body: `${model.id} supports reasoning.mode = "pro" on the Responses API, which increases reasoning_tokens consumption relative to "standard". Benchmark representative pro traffic before locking Reservations.`
+          });
+        }
+        if (model.priceDerivedRatio) {
+          advisories.push({
+            level: "info",
+            title: "Fireworks on Microsoft Foundry PTU:",
+            body: `Available on Global Provisioned${model.dzSupported !== false ? " and US Data Zone Provisioned (7 US regions; no Regional PTU)" : " only (no Data Zone or Regional PTU)"}. Output weight (${model.outputRatio}x) reflects the published Global Standard output-to-input price ratio on Microsoft Learn. `,
+            linkText: "Fireworks PTU catalog",
+            linkHref: "https://learn.microsoft.com/en-us/azure/foundry/how-to/fireworks/fireworks-model-catalog#provisioned-throughput-units-ptu"
+          });
+        }
+        if (model.combinedResponsesCap && res.effectivePromptPerCall + res.totalOutPerCall > model.combinedResponsesCap) {
+          advisories.push({
+            level: "danger",
+            title: "Responses API Combined Cap Exceeded (gpt-5.5):",
+            body: `On the Responses API for ${model.id}, available generation tokens = 922,000 − prompt tokens. Effective prompt + visible + reasoning (${fmtInt(res.effectivePromptPerCall + res.totalOutPerCall)} tokens) exceeds 922,000 tokens.`
+          });
+        }
+        if (model.ptuPromptCap && res.effectivePromptPerCall > model.ptuPromptCap) {
+          advisories.push({
+            level: "danger",
+            title: "PTU Long-Context Restriction:",
+            body: `Prompts exceeding ${fmtInt(model.ptuPromptCap)} tokens are not supported on PTU deployments for ${model.id}. Microsoft Foundry routes >128K requests to a spillover deployment if configured, or returns an error.`
+          });
+        }
+        if (res.effectivePromptPerCall > model.maxInput) {
+          advisories.push({
+            level: "danger",
+            title: "Exceeds Maximum Input Limit:",
+            body: `Effective prompt (${fmtInt(res.effectivePromptPerCall)} tokens) exceeds ${model.id}'s maximum input limit of ${fmtInt(model.maxInput)} tokens.`
+          });
+        }
+        if (res.totalOutPerCall > model.maxOutput) {
+          advisories.push({
+            level: "danger",
+            title: "Exceeds Maximum Output Limit:",
+            body: `Visible + reasoning tokens (${fmtInt(res.totalOutPerCall)}) exceed ${model.id}'s maximum output budget of ${fmtInt(model.maxOutput)} tokens.`
+          });
+        }
+        if (res.effectivePromptPerCall + res.totalOutPerCall > model.contextWindow) {
+          advisories.push({
+            level: "danger",
+            title: "Context Window Budget Exceeded:",
+            body: `Input + visible output + reasoning (${fmtInt(res.effectivePromptPerCall + res.totalOutPerCall)} tokens) exceeds the shared ${fmtInt(model.contextWindow)}-token context window.`
+          });
+        }
+        if (res.cacheOverflow) {
+          advisories.push({
+            level: "warn",
+            title: "Cache Percentages Normalized to 100%:",
+            body: "Cached read + 30m write + 12h write exceeded 100% and were proportionally scaled so no prompt token is counted twice."
+          });
+        }
+        if (inp.reasoningTokens > 0 && res.totalOutPerCall < 25000) {
+          advisories.push({
+            level: "info",
+            title: "Token Cap Buffer (25,000 Recommended During Discovery):",
+            body: `While profiling ${model.id}, set max_output_tokens (Responses API) or max_completion_tokens to at least 25,000 so reasoning bursts don't return status="incomplete" before visible output is emitted.`
+          });
+        }
+        if (model.defaultContextMode === "all_turns" && inp.avgTurns === 1) {
+          advisories.push({
+            level: "info",
+            title: "Multi-Turn Persisted Reasoning Default:",
+            body: `${model.id} defaults reasoning.context to "all_turns". For multi-turn agent loops, increase Turn Depth on the left or set reasoning.context="current_turn" when older reasoning items are no longer needed.`
+          });
+        }
+        advisories.push({
+          level: "info",
+          title: "Spillover & Capacity Verification:",
+          body: "Configure Spillover to a Standard deployment to absorb reasoning spikes cleanly. Verify regional PTU capacity in the Foundry portal before purchasing Azure Reservations (quota alone does not reserve capacity)."
+        });
+
+        advisories.forEach((a) => {
+          const div = document.createElement("div");
+          div.className = "advisory" + (a.level === "danger" ? " danger" : a.level === "warn" ? " warn" : "");
+          const strong = document.createElement("strong");
+          strong.textContent = a.title + " ";
+          div.appendChild(strong);
+          div.appendChild(document.createTextNode(a.body));
+          if (a.linkHref && a.linkText) {
+            const link = document.createElement("a");
+            link.href = a.linkHref;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            link.textContent = a.linkText;
+            div.appendChild(link);
+          }
+          advContainer.appendChild(div);
+        });
+
+        // Cross-Model Comparison Table
+        $("compareWorkloadSummary").textContent = `${fmtInt(inp.rpm)} RPM · ${fmtInt(inp.basePrompt)} prompt · ${fmtInt(inp.visibleOut)} vis + ${fmtInt(inp.reasoningTokens)} reasoning out`;
+        const compBody = $("comparisonTableBody");
+        compBody.replaceChildren();
+
+        MODELS.forEach((m) => {
+          const sim = calculateForModel(m, inp, true);
+          const tr = document.createElement("tr");
+          tr.className = "clickable-row" + (m.id === model.id ? " selected-row" : "");
+          tr.addEventListener("click", () => {
+            state.modelId = m.id;
+            if (state.seriesFilter !== "all" && state.seriesFilter !== m.series) {
+              state.seriesFilter = "all";
+              document.querySelectorAll(".series-pill").forEach((p) => {
+                p.classList.toggle("active", p.dataset.series === "all");
+              });
+              populateModelSelect();
+            }
+            $("modelSelect").value = m.id;
+            if (m.supportsAllTurns) {
+              $("reasoningContextSelect").value = m.defaultContextMode;
+            }
+            ensureValidSkuForModel(m);
+            render();
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          });
+
+          const outWeightStr =
+            m.regime === "normalized"
+              ? `${WEIGHT_PROFILES[m.weightProfile].shortOut}x / ${WEIGHT_PROFILES[m.weightProfile].longOut}x`
+              : `${m.outputRatio}x`;
+
+          const tpmColStr =
+            m.tpmPerPtu === null
+              ? "Pending"
+              : m.dzTpmPerPtu
+              ? `${fmtInt(m.tpmPerPtu)} (${fmtInt(m.dzTpmPerPtu)} DZ)`
+              : fmtInt(m.tpmPerPtu);
+
+          const globalRawPtu = m.tpmPerPtu !== null ? sim.normTpm / m.tpmPerPtu : null;
+
+          let globalDzColStr = "Pending";
+          if (sim.globalPtu !== null) {
+            if (m.dzSupported === false) {
+              globalDzColStr = `${fmtInt(sim.globalPtu)} PTU (Global)`;
+            } else if (sim.datazonePtu !== null && sim.datazonePtu !== sim.globalPtu) {
+              globalDzColStr = `${fmtInt(sim.globalPtu)} / ${fmtInt(sim.datazonePtu)} DZ`;
+            } else {
+              globalDzColStr = `${fmtInt(sim.globalPtu)} PTU`;
+            }
+          }
+
+          const regionalColStr =
+            m.regionalSupported === false
+              ? "N/A"
+              : sim.regionalPtu !== null
+              ? `${fmtInt(sim.regionalPtu)} PTU`
+              : "Pending";
+
+          const modelTd = document.createElement("td");
+          modelTd.className = "mono";
+          modelTd.appendChild(document.createTextNode(m.id));
+          if (m.isNew) {
+            const tag = document.createElement("span");
+            tag.className = "inline-tag new";
+            tag.textContent = "NEW";
+            modelTd.appendChild(tag);
+          } else if (m.deprecated) {
+            const tag = document.createElement("span");
+            tag.className = "inline-tag warn";
+            tag.textContent = "Deprecated";
+            modelTd.appendChild(tag);
+          }
+          tr.appendChild(modelTd);
+
+          const rowCells = [
+            { text: m.version, cls: "mono" },
+            {
+              text:
+                m.regime === "normalized"
+                  ? "Normalized Tokens"
+                  : m.priceDerivedRatio
+                  ? "Partner Ratio"
+                  : "Output Ratio",
+              cls: ""
+            },
+            { text: tpmColStr, cls: "num" },
+            { text: outWeightStr, cls: "num" },
+            { text: fmtInt(sim.normTpm), cls: "num" },
+            { text: globalRawPtu !== null ? fmtDec(globalRawPtu) : "—", cls: "num" },
+            { text: globalDzColStr, cls: "num" },
+            { text: regionalColStr, cls: "num" },
+            { text: m.latency, cls: "mono" }
+          ];
+          rowCells.forEach((c) => {
+            const td = document.createElement("td");
+            if (c.cls) td.className = c.cls;
+            td.textContent = c.text;
+            tr.appendChild(td);
+          });
+          compBody.appendChild(tr);
+        });
+
+        renderPortfolio();
+      }
+
+      function renderPortfolio() {
+        $("portfolioCount").textContent = String(state.portfolio.length);
+        const body = $("portfolioTableBody");
+        const foot = $("portfolioTableFoot");
+        body.replaceChildren();
+        foot.replaceChildren();
+
+        if (state.portfolio.length === 0) {
+          const tr = document.createElement("tr");
+          const td = document.createElement("td");
+          td.colSpan = 9;
+          td.style.textAlign = "center";
+          td.style.color = "var(--cp-text-muted)";
+          td.style.padding = "20px";
+          td.textContent =
+            'No workloads pinned yet. Configure a workload above and click "+ Add to Workload Portfolio" to sum PTUs across multiple agents.';
+          tr.appendChild(td);
+          body.appendChild(tr);
+          return;
+        }
+
+        let sumRaw = 0;
+        let sumDeploy = 0;
+
+        state.portfolio.forEach((item, idx) => {
+          sumRaw += item.rawPtu;
+          sumDeploy += item.deployPtu;
+
+          const tr = document.createElement("tr");
+          const cells = [
+            { text: item.name, cls: "" },
+            { text: `${item.modelId} (${item.version})`, cls: "mono" },
+            { text: item.skuLabel, cls: "" },
+            { text: fmtInt(item.rpm), cls: "num" },
+            { text: fmtInt(item.promptTokens), cls: "num" },
+            { text: `${fmtInt(item.visibleOut)} + ${fmtInt(item.reasoningTokens)}`, cls: "num" },
+            { text: fmtDec(item.rawPtu), cls: "num" },
+            { text: `${fmtInt(item.deployPtu)} PTU`, cls: "num" }
+          ];
+          cells.forEach((c) => {
+            const td = document.createElement("td");
+            if (c.cls) td.className = c.cls;
+            td.textContent = c.text;
+            tr.appendChild(td);
+          });
+
+          const actionTd = document.createElement("td");
+          const rmBtn = document.createElement("button");
+          rmBtn.type = "button";
+          rmBtn.className = "btn btn-sm";
+          rmBtn.textContent = "Remove";
+          rmBtn.addEventListener("click", () => {
+            state.portfolio.splice(idx, 1);
+            renderPortfolio();
+          });
+          actionTd.appendChild(rmBtn);
+          tr.appendChild(actionTd);
+          body.appendChild(tr);
+        });
+
+        const ftr = document.createElement("tr");
+        ftr.style.fontWeight = "700";
+        const fLabel = document.createElement("td");
+        fLabel.colSpan = 6;
+        fLabel.textContent = `Total Portfolio Capacity (${state.portfolio.length} workload${state.portfolio.length === 1 ? "" : "s"})`;
+        const fRaw = document.createElement("td");
+        fRaw.className = "num";
+        fRaw.textContent = fmtDec(sumRaw);
+        const fDep = document.createElement("td");
+        fDep.className = "num";
+        fDep.textContent = `${fmtInt(sumDeploy)} PTU`;
+        const fEmpty = document.createElement("td");
+        ftr.appendChild(fLabel);
+        ftr.appendChild(fRaw);
+        ftr.appendChild(fDep);
+        ftr.appendChild(fEmpty);
+        foot.appendChild(ftr);
+      }
+
+      // Wire two-way slider + numeric pairs
+      function bindSliderPair(sliderId, inputId) {
+        const s = $(sliderId);
+        const i = $(inputId);
+        s.addEventListener("input", () => {
+          i.value = s.value;
+          if (inputId === "reasoningTokensInput") state.activeEffort = "";
+          render();
+        });
+        i.addEventListener("input", () => {
+          s.value = Math.min(Number(s.max), Math.max(Number(s.min), Number(i.value) || 0));
+          if (inputId === "reasoningTokensInput") state.activeEffort = "";
+          render();
+        });
+      }
+
+      bindSliderPair("rpmSlider", "rpmInput");
+      bindSliderPair("promptSlider", "promptInput");
+      bindSliderPair("ratioCacheSlider", "ratioCacheInput");
+      bindSliderPair("longContextShareSlider", "longContextShareInput");
+      bindSliderPair("visibleOutSlider", "visibleOutInput");
+      bindSliderPair("reasoningSlider", "reasoningTokensInput");
+
+      [
+        "scenarioNameInput",
+        "customTpmPerPtuInput",
+        "gpt6CacheReadInput",
+        "gpt6Write30mInput",
+        "gpt6Write12hInput",
+        "reasoningContextSelect",
+        "avgTurnsInput",
+        "dirShortIn",
+        "dirShortCache",
+        "dirShortW30",
+        "dirShortW12",
+        "dirShortOut",
+        "dirLongIn",
+        "dirLongCache",
+        "dirLongW30",
+        "dirLongW12",
+        "dirLongOut"
+      ].forEach((id) => {
+        $(id).addEventListener("input", render);
+        $(id).addEventListener("change", render);
+      });
+
+      // Model family filter pills
+      document.querySelectorAll(".series-pill").forEach((pill) => {
+        pill.addEventListener("click", () => {
+          state.seriesFilter = pill.dataset.series;
+          document.querySelectorAll(".series-pill").forEach((p) => p.classList.toggle("active", p === pill));
+          populateModelSelect();
+          ensureValidSkuForModel(getModel(state.modelId));
+          render();
+        });
+      });
+
+      $("modelSelect").addEventListener("change", (e) => {
+        state.modelId = e.target.value;
+        const m = getModel(state.modelId);
+        if (m.supportsAllTurns) {
+          $("reasoningContextSelect").value = m.defaultContextMode;
+        }
+        ensureValidSkuForModel(m);
+        render();
+      });
+
+      // Deployment SKU buttons & cards
+      function setSku(sku) {
+        const m = getModel(state.modelId);
+        if (sku === "regional" && m.regionalSupported === false) {
+          showToast(`${m.id} does not support Regional Provisioned PTU`);
+          return;
+        }
+        if (sku === "datazone" && m.dzSupported === false) {
+          showToast(`${m.id} does not support Data Zone Provisioned PTU (Global only)`);
+          return;
+        }
+        state.sku = sku;
+        document.querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.sku === sku));
+        render();
+      }
+      document.querySelectorAll(".seg-btn").forEach((btn) => {
+        btn.addEventListener("click", () => setSku(btn.dataset.sku));
+      });
+      document.querySelectorAll(".sku-box").forEach((box) => {
+        box.addEventListener("click", () => setSku(box.dataset.skuCard));
+      });
+
+      // Effort buttons
+      document.querySelectorAll(".effort-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          if (btn.disabled) return;
+          const tok = Number(btn.dataset.tokens) || 0;
+          state.activeEffort = btn.dataset.effort;
+          $("reasoningTokensInput").value = tok;
+          $("reasoningSlider").value = Math.min(32000, tok);
+          render();
+        });
+      });
+
+      // Direct TPM toggle for GPT-6
+      $("btnToggleDirectGpt6").addEventListener("click", () => {
+        state.directGpt6Mode = !state.directGpt6Mode;
+        render();
+      });
+
+      // Bottom Tabs
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const target = btn.dataset.tab;
+          document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+          document.querySelectorAll(".tab-pane").forEach((p) => p.classList.toggle("active", p.id === target));
+        });
+      });
+
+      // Portfolio Add / Clear / CSV
+      $("btnAddPortfolio").addEventListener("click", () => {
+        const model = getModel(state.modelId);
+        const inp = readInputs();
+        const res = calculateForModel(model, inp);
+        if (res.deployPtu === null || res.rawPtu === null) {
+          showToast("Select a published PTU SKU or enter a custom TPM/PTU override in Card 1 before adding to portfolio");
+          return;
+        }
+        state.portfolio.push({
+          name: inp.scenarioName,
+          modelId: model.id,
+          version: model.version,
+          skuLabel: SKU_META[state.sku].label,
+          cliSku: SKU_META[state.sku].cli,
+          rpm: inp.rpm,
+          promptTokens: res.effectivePromptPerCall,
+          visibleOut: inp.visibleOut,
+          reasoningTokens: inp.reasoningTokens,
+          normTpm: res.normTpm,
+          rawPtu: res.rawPtu,
+          deployPtu: res.deployPtu
+        });
+        renderPortfolio();
+        // Switch to portfolio tab automatically so user sees confirmation
+        document.querySelector('[data-tab="portfolioPane"]').click();
+        showToast(`Added "${inp.scenarioName}" (${fmtInt(res.deployPtu)} PTU) to portfolio`);
+      });
+
+      $("btnClearPortfolio").addEventListener("click", () => {
+        state.portfolio = [];
+        renderPortfolio();
+      });
+
+      $("btnExportCsv").addEventListener("click", () => {
+        if (state.portfolio.length === 0) {
+          showToast("Add at least one workload to export CSV");
+          return;
+        }
+        const headers = [
+          "Workload",
+          "Model",
+          "Version",
+          "Deployment_Type",
+          "CLI_SKU",
+          "Peak_RPM",
+          "Prompt_Tokens",
+          "Visible_Output_Tokens",
+          "Reasoning_Tokens",
+          "Normalized_TPM",
+          "Raw_PTUs",
+          "Deployable_PTUs"
+        ];
+        const escapeCsv = (val) => {
+          const s = String(val);
+          // Prevent spreadsheet formula injection (=, +, -, @)
+          const safe = /^[=+\-@]/.test(s) ? "'" + s : s;
+          return `"${safe.replace(/"/g, '""')}"`;
+        };
+        const rows = state.portfolio.map((p) =>
+          [
+            p.name,
+            p.modelId,
+            p.version,
+            p.skuLabel,
+            p.cliSku,
+            p.rpm,
+            p.promptTokens,
+            p.visibleOut,
+            p.reasoningTokens,
+            Math.round(p.normTpm),
+            p.rawPtu.toFixed(2),
+            p.deployPtu
+          ]
+            .map(escapeCsv)
+            .join(",")
+        );
+        const footerRow = [
+          "Disclaimer: Approximate planning estimate only — not a guarantee of realized throughput, latency, capacity availability, or cost. Benchmark representative traffic before purchasing PTU Reservations.",
+          ...Array(headers.length - 1).fill("")
+        ]
+          .map(escapeCsv)
+          .join(",");
+        const csvContent = [headers.join(","), ...rows, footerRow].join("\r\n");
+        const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "foundry-ptu-sizing-portfolio.csv";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast("Downloaded foundry-ptu-sizing-portfolio.csv");
+      });
+
+      // Copy Markdown Summary
+      $("btnCopySummary").addEventListener("click", async () => {
+        const model = getModel(state.modelId);
+        const inp = readInputs();
+        const res = calculateForModel(model, inp);
+        const perPtuText =
+          res.effectiveTpmPerPtu !== null
+            ? `${fmtInt(res.effectiveTpmPerPtu)} per PTU${res.isCustomTpm ? ", custom override" : ""}`
+            : "Pending Learn TPM/PTU";
+        const rawText = res.rawPtu !== null ? `${fmtDec(res.rawPtu)} PTU` : "Pending";
+        const deployText =
+          res.deployPtu !== null
+            ? `**${fmtInt(res.deployPtu)} PTU** (Min ${res.minPtu}, Scale Increment +${res.stepPtu})`
+            : !res.skuSupported
+            ? "**N/A** (SKU unsupported)"
+            : "**Pending** (enter portal TPM/PTU override)";
+        const lines = [
+          `### Microsoft Foundry PTU Sizing Estimate — ${inp.scenarioName}`,
+          `- **Model:** \`${model.id}\` (\`${model.version}\`)`,
+          `- **Deployment Type:** ${SKU_META[state.sku].label} (\`${SKU_META[state.sku].cli}\`)`,
+          `- **Workload Profile:** ${fmtInt(inp.rpm)} Peak RPM · ${fmtInt(res.effectivePromptPerCall)} prompt tok/call · ${fmtInt(inp.visibleOut)} visible output + ${fmtInt(inp.reasoningTokens)} hidden reasoning tok/call`,
+          `- **Normalized TPM:** ${fmtInt(res.normTpm)} (${perPtuText})`,
+          `- **Raw Estimated PTUs:** ${rawText}`,
+          `- **Deployable PTUs:** ${deployText}`,
+          `- **Latency Target:** ${model.latency}`,
+          ``,
+          `*Source: [Determine PTU sizing for a workload — Microsoft Learn](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/provisioned-throughput-sizing)*`,
+          ``,
+          `> **Disclaimer:** Approximate planning estimate only — not a guarantee of realized throughput, latency, capacity availability, or cost. Benchmark representative traffic before purchasing PTU Reservations.`
+        ];
+        try {
+          await navigator.clipboard.writeText(lines.join("\n"));
+          showToast("Copied Markdown PTU summary to clipboard");
+        } catch {
+          showToast("Clipboard unavailable in this context");
+        }
+      });
+
+      // Print & Theme Toggle
+      $("btnPrint").addEventListener("click", () => window.print());
+      $("btnThemeToggle").addEventListener("click", () => {
+        const cur = document.documentElement.getAttribute("data-theme") || "light";
+        const next = cur === "dark" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", next);
+      });
+
+      // Initialize
+      populateModelSelect();
+      $("modelSelect").value = state.modelId;
+      render();
+    })();
+  </script>
+</body>
+</html>
