@@ -1014,11 +1014,11 @@
             <div id="customTpmBox" class="subbox hidden">
               <div class="field-top">
                 <label class="field-label" for="customTpmPerPtuInput">Custom / Portal TPM per PTU Override</label>
-                <span class="badge badge-warn">Pending Learn Table</span>
+                <span class="badge badge-warn">Pending Learn Table / Unverified</span>
               </div>
               <input type="number" id="customTpmPerPtuInput" min="0" step="50" value="0" placeholder="Optional: e.g. 750 or 3000" />
               <div class="field-note">
-                As of Dec 2026, Microsoft Learn has not yet published a static PTU sizing row for this model (currently Standard-only, or portal-sized for <span class="mono">DeepSeek-V3.2</span>). Enter a live Foundry portal <span class="mono">TPM per PTU</span> value above to simulate PTU counts, or leave at <span class="mono">0</span> to compute Normalized TPM only (<a href="https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/provisioned-throughput-sizing" target="_blank" rel="noopener noreferrer">PTU sizing guide</a>).
+                This PTU profile is unverified: Microsoft Learn has not published a static PTU sizing row for this model. Confirm Provisioned availability and any manual sizing assumptions, including <span class="mono">TPM per PTU</span>, for the intended model version, deployment type, and region in the live Microsoft Foundry portal before relying on an estimate. Enter an override to simulate PTU counts, or leave at <span class="mono">0</span> to compute Normalized TPM only (<a href="https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/provisioned-throughput-sizing" target="_blank" rel="noopener noreferrer">PTU sizing guide</a>).
               </div>
             </div>
           </div>
@@ -1078,7 +1078,7 @@
                   (<a href="https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/prompt-caching" target="_blank" rel="noopener noreferrer">Prompt caching</a>)
                 </li>
                 <li>
-                  <strong>Long-Context Request Share (%) (GPT-6+):</strong> Metric <strong>Long Context Prompt Tokens</strong> (<span class="mono">AzureOpenAILongContextContextTokens</span>, <strong>Sum</strong>, <span class="mono">1m</span>) ÷ <strong>Processed Prompt Tokens</strong> × 100. Triggered strictly by individual requests with <strong><span class="mono">&gt; 272,000</span> input tokens</strong> (default <span class="mono">0%</span> for normal prompts).
+                  <strong>Long-Context Request Share (%) (GPT-6+, rough estimate):</strong> Count requests with <strong><span class="mono">&gt; 272,000</span> input tokens</strong>, divide by total requests in the same representative peak minute, and multiply by 100. Long Context Prompt Tokens measures token volume, not request count; do not substitute a token share. For mixed short- and long-context workloads, use <strong>Direct TPM Mode</strong>.
                   (<a href="https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure#short-context-and-long-context" target="_blank" rel="noopener noreferrer">Short vs. long context</a>)
                 </li>
                 <li>
@@ -1137,11 +1137,14 @@
               <div class="field">
                 <div class="field-top">
                   <label class="field-label" for="longContextShareInput">Long-Context Request Share (%)</label>
-                  <span class="field-hint">0% = all short-context</span>
+                  <span class="field-hint">Rough estimate</span>
                 </div>
                 <div class="input-slider-row">
                   <input type="range" id="longContextShareSlider" min="0" max="100" step="5" value="0" />
                   <input type="number" id="longContextShareInput" min="0" max="100" step="1" value="0" />
+                </div>
+                <div class="field-note">
+                  Enter the percentage of requests, not input tokens, that are long-context (0% means all short-context). Guided sizing applies this share to pooled token volumes. Use <strong>Direct TPM Mode</strong> for mixed short- and long-context workloads.
                 </div>
               </div>
 
@@ -1187,7 +1190,7 @@
           <!-- Optional Direct TPM Category Mode for GPT-6 -->
           <div id="directGpt6Inputs" class="hidden">
             <div class="field-note" style="margin-bottom: 12px;">
-              Enter per-minute token volumes (TPM) directly for each mutually exclusive normalized-token category. Pull <span class="mono">1 minute</span> <strong>Sum</strong> values from <span class="mono">Monitoring → Metrics</span> (<span class="mono">Processed Prompt Tokens</span>, <span class="mono">Cached Prompt Tokens</span>, <span class="mono">Cached Write Prompt Tokens (30 minute TTL / 12 hour TTL)</span>, <span class="mono">Generated Completion Tokens</span>, and their <span class="mono">Long Context ...</span> counterparts — see <a href="https://learn.microsoft.com/en-us/azure/foundry/openai/monitor-openai-reference#category-azure-openai---usage" target="_blank" rel="noopener noreferrer">Azure OpenAI Usage Metrics</a>):
+              Use the same representative peak minute for both the short- and long-context groups. For each group, enter separate token volumes for uncached input, cache reads, 30-minute and 12-hour TTL cache writes, and total output (including reasoning). Count each input token once; do not enter total prompt tokens as uncached input. Use <span class="mono">1 minute</span> <strong>Sum</strong> values from <span class="mono">Monitoring → Metrics</span> or aggregate per-request telemetry by context group (<a href="https://learn.microsoft.com/en-us/azure/foundry/openai/monitor-openai-reference#category-azure-openai---usage" target="_blank" rel="noopener noreferrer">Azure OpenAI Usage Metrics</a>).
             </div>
             <div class="two-col-inputs">
               <div class="field">
@@ -1249,10 +1252,10 @@
             <div class="portal-guide-body">
               <ul class="portal-guide-list">
                 <li>
-                  <strong>Combined Output (Visible + Reasoning):</strong> <span class="mono">Azure portal → Monitoring → Metrics</span> → <strong>Generated Completion Tokens</strong> (<span class="mono">GeneratedTokens</span>, <strong>Sum</strong>, <span class="mono">1m</span> grain) ÷ <strong>Azure OpenAI Requests</strong> gives <strong>Total Output Tokens / Call</strong> (includes both visible and hidden reasoning tokens).
+                  <strong>Combined Output (Visible + Reasoning):</strong> <span class="mono">Azure portal → Monitoring → Metrics</span> → <strong>Generated Completion Tokens</strong> (<span class="mono">GeneratedTokens</span>, <strong>Sum</strong>, <span class="mono">1m</span> grain) ÷ <strong>Azure OpenAI Requests</strong> for the same minute gives <strong>Total Output Tokens / Call</strong>. If only this combined metric is available, enter that total in <strong>Visible Response Size</strong> and set <strong>Hidden Reasoning Tokens / Call</strong> to <span class="mono">0</span>.
                 </li>
                 <li>
-                  <strong>Splitting Hidden <span class="mono">reasoning_tokens</span> vs. Visible Output:</strong> Platform metrics combine visible + reasoning tokens inside <span class="mono">Generated Completion Tokens</span>. To separate them, inspect API responses (<span class="mono">usage.output_tokens_details.reasoning_tokens</span> in Responses API or <span class="mono">usage.completion_tokens_details.reasoning_tokens</span> in Chat Completions) from a Standard benchmark, or enable <strong><span class="mono">Azure portal → Monitoring → Diagnostic settings</span></strong> (<span class="mono">RequestResponse</span> logs to Log Analytics <span class="mono">AzureDiagnostics</span>).
+                  <strong>Splitting Hidden <span class="mono">reasoning_tokens</span> vs. Visible Output:</strong> Subtract reasoning tokens per call from total output per call if entering reasoning separately. To find the reasoning count, inspect API responses (<span class="mono">usage.output_tokens_details.reasoning_tokens</span> in Responses API or <span class="mono">usage.completion_tokens_details.reasoning_tokens</span> in Chat Completions) from a Standard benchmark, or enable <strong><span class="mono">Azure portal → Monitoring → Diagnostic settings</span></strong> (<span class="mono">RequestResponse</span> logs to Log Analytics <span class="mono">AzureDiagnostics</span>).
                 </li>
                 <li>
                   <strong>Multi-Turn <span class="mono">reasoning.context</span>:</strong> Check request payload (<span class="mono">reasoning.context = "all_turns"</span> vs <span class="mono">"current_turn"</span>).
@@ -1275,6 +1278,9 @@
             <div class="input-slider-row">
               <input type="range" id="visibleOutSlider" min="0" max="16000" step="20" value="350" />
               <input type="number" id="visibleOutInput" min="0" max="128000" step="10" value="350" />
+            </div>
+            <div class="field-note">
+              Exclude reasoning tokens if you enter them separately. If you only have combined <span class="mono">GeneratedTokens</span> telemetry, enter total output tokens per call here and set <strong>Hidden Reasoning Tokens / Call</strong> to <span class="mono">0</span> to avoid double-counting.
             </div>
           </div>
 
@@ -1597,16 +1603,15 @@
                 </td>
               </tr>
               <tr>
-                <td><strong>Long-Context Request Share (%)</strong><br />(GPT-6+)</td>
+                <td><strong>Long-Context Request Share (%)</strong><br />(GPT-6+, rough estimate)</td>
                 <td>
-                  <strong>Long Context Prompt Tokens</strong><br />
-                  <span class="mono">AzureOpenAILongContextContextTokens</span>
+                  <strong>Long Context Prompt Tokens</strong> measures token volume, not request count. Use per-request telemetry for request share.
                 </td>
                 <td>
-                  <span class="mono">Long Context Prompt Tokens</span> (<strong>Sum</strong>, <span class="mono">1m</span>) ÷ <span class="mono">Processed Prompt Tokens</span> × 100
+                  <span class="mono">Long-context requests ÷ total requests × 100</span> in the same representative peak minute. Count calls with <span class="mono">&gt; 272,000</span> input tokens as long-context.
                 </td>
                 <td>
-                  Share of traffic from individual calls with <span class="mono">&gt; 272,000</span> input tokens · Default: <span class="mono">0%</span> for standard prompts
+                  Default: <span class="mono">0%</span> for all short-context requests. For mixed workloads, use <strong>Direct TPM Mode</strong> with uncached input, cache reads, 30-minute and 12-hour TTL writes, and total output (including reasoning) for each context group from the same representative peak minute.
                 </td>
                 <td>
                   <a href="https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/models-sold-directly-by-azure#short-context-and-long-context" target="_blank" rel="noopener noreferrer">Short vs. long context</a>
@@ -1645,13 +1650,13 @@
                 </td>
               </tr>
               <tr>
-                <td><strong>Visible Output Tokens / Call</strong></td>
+                <td><strong>Visible Response Size (Output Tokens / Call)</strong></td>
                 <td>
                   <strong>Generated Completion Tokens</strong><br />
                   <span class="mono">GeneratedTokens</span> (combined total output)
                 </td>
                 <td>
-                  <span class="mono">(GeneratedTokens ÷ AzureOpenAIRequests) − reasoning_tokens</span> at <span class="mono">1m</span> peak
+                  Divide <span class="mono">GeneratedTokens</span> by <span class="mono">AzureOpenAIRequests</span> using sums from the same peak minute. Subtract reasoning tokens per call only if entered separately. If only combined telemetry is available, enter the total per call here and set Hidden Reasoning Tokens / Call to <span class="mono">0</span>.
                 </td>
                 <td>
                   <span class="mono">usage.output_tokens − reasoning_tokens</span> (Responses API) or <span class="mono">usage.completion_tokens − reasoning_tokens</span>
@@ -1669,7 +1674,7 @@
                   Average or P95 <span class="mono">reasoning_tokens</span> per request from benchmark or <span class="mono">Monitoring → Diagnostic settings</span>
                 </td>
                 <td>
-                  <span class="mono">usage.output_tokens_details.reasoning_tokens</span> or <span class="mono">usage.completion_tokens_details.reasoning_tokens</span>
+                  <span class="mono">usage.output_tokens_details.reasoning_tokens</span> or <span class="mono">usage.completion_tokens_details.reasoning_tokens</span>. Use <span class="mono">0</span> here if entering combined output in Visible Response Size.
                 </td>
                 <td>
                   <a href="https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/reasoning" target="_blank" rel="noopener noreferrer">Reasoning models</a> ·
@@ -1772,7 +1777,7 @@
               <li>Aligns PTU consumption with Global Standard token pricing across short- and long-context requests.</li>
               <li>Short-context weights: Uncached <span class="mono">1.0</span>, Cached <span class="mono">0.1</span> (GPT-6.0) or <span class="mono">0.05</span> (GPT-6.1+), 30m Write <span class="mono">1.25</span>, 12h Write <span class="mono">2.5</span>, Output+Reasoning <span class="mono">5.0</span>.</li>
               <li>Long-context weights: Uncached <span class="mono">2.0</span>, Cached <span class="mono">0.2</span> (GPT-6.0) or <span class="mono">0.1</span> (GPT-6.1+), 30m Write <span class="mono">2.5</span>, 12h Write <span class="mono">5.0</span>, Output+Reasoning <span class="mono">7.5</span>.</li>
-              <li>Assign each token to its category once; for new GA models pending Learn PTU rows (<span class="mono">gpt-6.3-astra</span>, <span class="mono">gpt-6.1-terra</span>), enter a portal TPM/PTU override in Card 1.</li>
+              <li>Assign each token to its category once. Pending Learn PTU profiles are unverified; confirm any manual assumptions for the intended deployment in the Microsoft Foundry portal before relying on a TPM/PTU override in Card 1.</li>
             </ul>
           </div>
           <div class="ref-block">
