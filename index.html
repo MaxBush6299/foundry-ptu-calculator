@@ -1428,7 +1428,7 @@
           </div>
 
           <!-- Reasoning Sensitivity Matrix -->
-          <div style="margin-bottom: 16px;">
+          <div id="sensitivityMatrix" style="margin-bottom: 16px;">
             <div class="field-top" style="margin-bottom: 8px;">
               <span class="field-label">Reasoning Token Sensitivity (Holding Prompt &amp; RPM Constant)</span>
               <span class="field-hint">Click any row to apply reasoning budget</span>
@@ -1448,6 +1448,9 @@
                 <tbody id="sensitivityTableBody"></tbody>
               </table>
             </div>
+          </div>
+          <div id="directSensitivityNote" class="field-note hidden" style="margin-bottom: 16px;">
+            Reasoning token sensitivity does not apply in Direct TPM Mode. PTU sizing uses the total output volumes (including reasoning) entered for short- and long-context requests.
           </div>
 
           <!-- Automated Guardrails & Architecture Advisories -->
@@ -3337,13 +3340,16 @@
 
         // Toggle GPT-6 vs Ratio cache UI
         const isNorm = model.regime === "normalized";
+        const isDirect = isNorm && state.directGpt6Mode;
         $("btnToggleDirectGpt6").classList.toggle("hidden", !isNorm);
         $("btnToggleDirectGpt6").textContent = state.directGpt6Mode
           ? "Direct TPM Mode: On"
           : "Direct TPM Mode: Off";
 
-        $("standardTrafficInputs").classList.toggle("hidden", isNorm && state.directGpt6Mode);
-        $("directGpt6Inputs").classList.toggle("hidden", !(isNorm && state.directGpt6Mode));
+        $("standardTrafficInputs").classList.toggle("hidden", isDirect);
+        $("directGpt6Inputs").classList.toggle("hidden", !isDirect);
+        $("sensitivityMatrix").classList.toggle("hidden", isDirect);
+        $("directSensitivityNote").classList.toggle("hidden", !isDirect);
         $("ratioCacheBox").classList.toggle("hidden", isNorm);
         $("gpt6CacheBox").classList.toggle("hidden", !isNorm);
 
